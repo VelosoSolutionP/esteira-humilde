@@ -28,6 +28,7 @@ s.AddHttpClient<ClientePainel>(c =>
 });
 s.AddHttpClient("github", c => { c.Timeout = TimeSpan.FromSeconds(30); c.DefaultRequestHeaders.UserAgent.ParseAdd("proibido-entrada-agente"); });
 s.AddHttpClient("gitlab", c => { c.Timeout = TimeSpan.FromSeconds(30); c.DefaultRequestHeaders.UserAgent.ParseAdd("proibido-entrada-agente"); });
+s.AddHttpClient("azure", c => { c.Timeout = TimeSpan.FromSeconds(30); c.DefaultRequestHeaders.UserAgent.ParseAdd("proibido-entrada-agente"); });
 s.AddSingleton<ColetorHost>();
 s.AddSingleton<ColetorRepos>();
 s.AddSingleton<ColetorCertificados>();

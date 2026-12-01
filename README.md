@@ -39,7 +39,7 @@ A IA só propõe. Quem decide se pode executar é o Auditor (regras fixas) e, de
   socket, porta aberta), pipelines (curl | bash, ação sem SHA, pull_request_target, sem permissions), repositório sem esteira.
   Também a stack (.NET, Node, Next.js, Python, Docker…), que alimenta o gerador de esteira da fase 3.
 - **Certificados TLS:** vencido, vencendo, cadeia inválida, TLS antigo.
-- **GitHub e GitLab** (token só de leitura, fica no agente): repositório público, branch sem proteção, sem revisão, force push.
+- **GitHub, GitLab e Azure DevOps** (token só de leitura, fica no agente): repositório público, branch sem proteção, sem revisão, force push.
 
 Cada risco vem do catálogo (`src/ProibidoEntrada.Application/Catalogo.cs`) com **por quê, como corrigir e referência**
 (CIS, OWASP, OpenSSF). A nota (0 a 100) pesa cada tipo de problema uma vez, pela maior severidade.
@@ -80,14 +80,14 @@ docker compose up -d --build        # API 127.0.0.1:8130, web 127.0.0.1:3130
    docker build -t proibido-entrada-agente:0.2.0 -f src/ProibidoEntrada.Agente/Dockerfile .   # até ter registry
    cd instalador && ./instalar.sh <painel> <convite>
    ```
-3. Opcional no `instalador/.env`: `PE_PASTA_REPOS`, `PE_TLS`, `PE_GITHUB_TOKEN`, `PE_GITLAB_TOKEN`.
+3. Opcional no `instalador/.env`: `PE_PASTA_REPOS`, `PE_TLS`, `PE_GITHUB_TOKEN`, `PE_GITLAB_TOKEN`, `PE_AZURE_TOKEN` + `PE_AZURE_URL`.
 
 O agente descobre na hora, depois a cada 6 horas ou quando alguém clica **Descobrir agora**.
 
 ## Testes
 
-`dotnet run --project tests/ProibidoEntrada.Tests`: 38 testes (diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
-leitura de /proc e do docker inspect sem vazar segredo, convite de uso único, credencial do agente, novos/resolvidos,
+`dotnet run --project tests/ProibidoEntrada.Tests`: 41 testes (diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
+leitura de /proc e do docker inspect sem vazar segredo, convite de uso único, credencial do agente, políticas de branch do Azure DevOps, novos/resolvidos,
 auditoria, e as regras de QA e portão da primeira versão).
 
 ## Esteira CI

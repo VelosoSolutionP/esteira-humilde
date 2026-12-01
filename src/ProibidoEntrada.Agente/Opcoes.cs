@@ -22,6 +22,10 @@ public sealed class OpcoesAgente
     public string? GithubToken { get; init; }
     public string? GitlabToken { get; init; }
     public Uri GitlabUrl { get; init; } = new("https://gitlab.com/");
+    /// <summary>PAT do Azure DevOps com Code: Read.</summary>
+    public string? AzureToken { get; init; }
+    /// <summary>Organização (https://dev.azure.com/minha-org) ou coleção do Azure DevOps Server.</summary>
+    public Uri? AzureUrl { get; init; }
 
     public static OpcoesAgente DoAmbiente(Func<string, string?> env)
     {
@@ -47,6 +51,8 @@ public sealed class OpcoesAgente
             GithubToken = V("PE_GITHUB_TOKEN"),
             GitlabToken = V("PE_GITLAB_TOKEN"),
             GitlabUrl = V("PE_GITLAB_URL") is { } g ? new Uri(g.TrimEnd('/') + "/") : new Uri("https://gitlab.com/"),
+            AzureToken = V("PE_AZURE_TOKEN"),
+            AzureUrl = V("PE_AZURE_URL") is { } az ? new Uri(az.TrimEnd('/') + "/") : null,
         };
     }
 
