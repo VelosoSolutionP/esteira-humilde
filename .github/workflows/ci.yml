@@ -60,10 +60,52 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: docker build --pull --file "${{ matrix.dockerfile }}" --tag "proibido-entrada-${{ matrix.nome }}:${GITHUB_SHA}" "${{ matrix.contexto }}"
 
+  # Promoção em ordem (feature → dev → hml → main) e sem histórico divergente entre ambientes.
+  conferir-promocao:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - name: Conferir origem e histórico
+        env:
+          EVENTO: ${{ github.event_name }}
+          ORIGEM: ${{ github.head_ref }}
+          DESTINO: ${{ github.base_ref }}
+          SHA_ORIGEM: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENTO" != "pull_request" ]; then echo "Não é PR; nada a conferir."; exit 0; fi
+          case "$DESTINO" in
+            hml)  esperado=dev ;;
+            main) esperado=hml ;;
+            *)    esperado="" ;;
+          esac
+          if [ -n "$esperado" ] && [ "$ORIGEM" != "$esperado" ]; then
+            echo "::error title=Promoção fora de ordem::PR para '$DESTINO' tem que vir de '$esperado', não de '$ORIGEM'. Fluxo: feature → dev → hml → main."
+            exit 1
+          fi
+          # A origem precisa conter tudo o que já está no destino; senão alguém mexeu direto no ambiente
+          # (hotfix, merge fora de ordem) e isso não voltou para trás.
+          if [ -z "$esperado" ]; then echo "PR para '$DESTINO': conflito comum o GitHub já mostra."; exit 0; fi
+          if ! git merge-base --is-ancestor "origin/$DESTINO" "$SHA_ORIGEM"; then
+            echo "::error title=Histórico divergente::'$DESTINO' tem commits que '$ORIGEM' não tem. Traga '$DESTINO' para '$ORIGEM' (git merge origin/$DESTINO) antes de promover."
+            echo "Commits em '$DESTINO' que faltam em '$ORIGEM':"
+            git log --oneline "$SHA_ORIGEM..origin/$DESTINO"
+            {
+              echo "### Histórico divergente: \`$DESTINO\` tem commits que \`$ORIGEM\` não tem"
+              echo '```'
+              git log --oneline "$SHA_ORIGEM..origin/$DESTINO"
+              echo '```'
+              echo "Corrija com: \`git switch $ORIGEM && git merge origin/$DESTINO\` e abra o PR de novo."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Promoção $ORIGEM → $DESTINO ok."
+
   # Único check exigido pela proteção das branches dev, hml e main.
   esteira-ok:
     if: always()
-    needs: [testar-dotnet, testar-web, validar-imagens]
+    needs: [conferir-promocao, testar-dotnet, testar-web, validar-imagens]
     runs-on: ubuntu-latest
     steps:
       - name: Conferir resultado dos jobs
