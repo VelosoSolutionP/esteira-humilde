@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Contrato entre o agente (instalado no cliente) e o painel. Mudou o formato: sobe Inventario.Formato. -->
+  <ItemGroup>
+    <ProjectReference Include="..\ProibidoEntrada.Domain\ProibidoEntrada.Domain.csproj" />
+  </ItemGroup>
+</Project>

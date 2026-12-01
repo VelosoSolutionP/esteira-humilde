@@ -1,0 +1,9 @@
+.env
+bin/
+obj/
+TestResults/
+web/node_modules/
+web/.next/
+instalador/.env
+instalador/sem-repositorios/
+web/tsconfig.tsbuildinfo

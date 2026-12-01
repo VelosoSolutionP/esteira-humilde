@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+/* Paleta do mundo ZEST: prata metálico, laranja elétrico e lilás/roxo. Sem azul. */
+@theme {
+  --color-fundo: #0f0d14;
+  --color-painel: #18151f;
+  --color-painel-2: #211d2a;
+  --color-borda: #2e2839;
+  --color-prata: #e7e5ec;
+  --color-apagado: #a39dae;
+  --color-laranja: #ff7a1a;
+  --color-laranja-escuro: #d9600a;
+  --color-lilas: #b98cff;
+  --color-roxo: #6d3bd1;
+  --color-ok: #3ecf8e;
+  --color-critico: #ff4d6a;
+  --color-alto: #ff8a3d;
+  --color-medio: #f5c04a;
+  --color-baixo: #a39dae;
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+html, body { background: var(--color-fundo); color: var(--color-prata); }
+::selection { background: var(--color-roxo); color: white; }
+input, select, textarea { color-scheme: dark; }

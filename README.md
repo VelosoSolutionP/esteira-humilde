@@ -1,0 +1,111 @@
+# proibido-ENTRADA
+
+Produto que o cliente instala na própria infraestrutura para **descobrir o que já existe, mostrar o risco com o
+porquê e, nas próximas fases, refazer melhor**: esteira do zero, cofre de segredos, backup com prova de restauração e
+vigia contra invasão e queda. O painel é só controle.
+
+```
+ servidor do cliente                                   painel (ZEST)
+ ┌──────────────────────────────┐   https, de dentro   ┌──────────────────────────┐
+ │ agente (só lê, sem root)     │ ───── para fora ───▶ │ API .NET 10 + Postgres   │
+ │  ├ /etc, /proc  (ro)         │   nunca abre porta   │  diagnóstico (regras)    │
+ │  ├ repositórios (ro)         │                      │  auditoria encadeada     │
+ │  └ proxy do Docker (só GET)  │                      │ web Next.js              │
+ └──────────────────────────────┘                      └──────────────────────────┘
+```
+
+## Fases
+
+| Fase | O quê | Estado |
+|---|---|---|
+| 1 | **Agente instalável, Descobrir e Diagnosticar** | pronto |
+| 2 | Auditor (regras sem IA) e fluxo plano → aprovação → executa → desfaz | próximo |
+| 3 | IA do ZEST gerando a esteira (GitLab e GitHub primeiro), entregue como PR/MR | |
+| 4 | Cofre de segredos (sincroniza com variáveis do GitHub/GitLab/Azure) | |
+| 5 | Backup criptografado com teste de restauração automático | |
+| 6 | Vigia contra invasão e queda | |
+
+A IA só propõe. Quem decide se pode executar é o Auditor (regras fixas) e, depois, uma pessoa no painel.
+
+## O que o agente descobre (fase 1)
+
+- **Servidor:** portas escutando para fora, SSH (root, senha, tentativas), firewall, atualização automática, disco,
+  agendamento de backup.
+- **Containers** (pelo proxy só de leitura): privilegiado, socket do Docker, pasta sensível do host, capacidades extras,
+  rede/PID do host, root, porta publicada para fora (o Docker passa por fora do ufw), segredo em variável (só o nome),
+  sem reinício, sem limite de memória, sem healthcheck, doente, reiniciando, imagem sem versão. Banco sem backup.
+- **Repositórios** (pasta montada só leitura): segredo no código (mascarado), arquivo de credencial, dado pessoal em log,
+  bibliotecas vulneráveis (OSV), Dockerfile (root, sem versão, ADD de URL, segredo na imagem), compose (privilegiado,
+  socket, porta aberta), pipelines (curl | bash, ação sem SHA, pull_request_target, sem permissions), repositório sem esteira.
+  Também a stack (.NET, Node, Next.js, Python, Docker…), que alimenta o gerador de esteira da fase 3.
+- **Certificados TLS:** vencido, vencendo, cadeia inválida, TLS antigo.
+- **GitHub e GitLab** (token só de leitura, fica no agente): repositório público, branch sem proteção, sem revisão, force push.
+
+Cada risco vem do catálogo (`src/ProibidoEntrada.Application/Catalogo.cs`) com **por quê, como corrigir e referência**
+(CIS, OWASP, OpenSSF). A nota (0 a 100) pesa cada tipo de problema uma vez, pela maior severidade.
+
+## Segurança do próprio produto
+
+| Escolha | Por quê |
+|---|---|
+| Agente chama o painel, nunca o contrário | Nenhuma porta nova no servidor do cliente. |
+| Proxy do socket do Docker com `POST=0`, numa rede sem saída | Quem fala com o socket é root; o agente só lê containers. |
+| Sem root, `cap_drop: ALL`, raiz somente leitura, `no-new-privileges` | Se o agente for comprometido, não tem o que escalar. |
+| Convite de uso único (24 h), trocado por segredo de 256 bits guardado só como SHA-256 | Convite vazado depois de usado não serve; banco vazado não dá a credencial. |
+| Credencial do agente e JWT das pessoas em esquemas separados | Um não abre a porta do outro. |
+| Só fatos no inventário | Do código vai o trecho mascarado; das variáveis, só o nome; tokens Git ficam no agente. |
+| Inventário com hash na auditoria encadeada | Dá para provar que o diagnóstico é daquele inventário. |
+
+## Stack
+
+.NET 10 (Minimal APIs, EF Core + migrations), Postgres do ZEST (schema e usuário `proibido_entrada`, multi-tenant por
+CNPJ), Redis (sessão, bloqueio de login, travas, batida dos agentes), JWT + BCrypt, Next.js 16 + React 19, Docker.
+
+Projetos: `Domain`, `Contratos` (o que o agente manda), `Varredura` (verificação sem IA, usada no painel e no agente),
+`Application` (regras, catálogo, diagnóstico), `Infrastructure`, `Api`, `Agente`.
+
+## Rodar o painel
+
+```bash
+docker compose up -d --build        # API 127.0.0.1:8130, web 127.0.0.1:3130
+```
+
+`.env` (não versionar): `PE_DB_SENHA`, `PE_JWT_CHAVE`; opcional `PE_ENDERECO_PAINEL` (endereço que o agente usa).
+
+## Instalar um agente
+
+1. No painel: **Agentes e diagnóstico → Instalar um agente**. Copie o comando (o convite aparece uma vez só).
+2. No servidor, com a pasta `instalador/` e a imagem `proibido-entrada-agente`:
+   ```bash
+   docker build -t proibido-entrada-agente:0.2.0 -f src/ProibidoEntrada.Agente/Dockerfile .   # até ter registry
+   cd instalador && ./instalar.sh <painel> <convite>
+   ```
+3. Opcional no `instalador/.env`: `PE_PASTA_REPOS`, `PE_TLS`, `PE_GITHUB_TOKEN`, `PE_GITLAB_TOKEN`.
+
+O agente descobre na hora, depois a cada 6 horas ou quando alguém clica **Descobrir agora**.
+
+## Testes
+
+`dotnet run --project tests/ProibidoEntrada.Tests`: 38 testes (diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
+leitura de /proc e do docker inspect sem vazar segredo, convite de uso único, credencial do agente, novos/resolvidos,
+auditoria, e as regras de QA e portão da primeira versão).
+
+## Esteira CI
+
+Branches: `dev` → `hml` → `main`. Tudo entra por pull request: trabalho em `dev`, promoção por PR `dev → hml` e
+`hml → main`. As três branches são protegidas: exigem PR, o check `esteira-ok` verde, histórico linear, sem force push
+e sem apagar (vale também para o dono).
+
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) executa os testes .NET, verifica tipos e build do
+Next.js e constrói as imagens da API, do agente e da web; o job `esteira-ok` resume tudo. Push em `dev`, `hml` ou `main`
+publica as três imagens no GitHub Container Registry (`ghcr.io/<dono>/<repo>-<servico>`): em `main` com a tag `<sha>`,
+em `dev`/`hml` com `dev-<sha>`/`hml-<sha>`, e sempre a tag móvel do ambiente (`:dev`, `:hml`, `:main`). Usa só
+`GITHUB_TOKEN`.
+
+O deploy em DEV, HML e PROD ainda não está ativado: falta o desenho de onde cada ambiente roda. Quando houver, o
+servidor de cada ambiente só precisa puxar a tag móvel correspondente.
+
+## Da primeira versão (continua no código)
+
+Verificação de repositório pelo painel com portão e exceção (tela **Repositórios e portão**) e o ciclo de QA
+(histórias, triagem 3 de 3, Defeito, regressão: rotas `/api/v1/historias`, `/defeitos`, `/regressao`), fora do menu.

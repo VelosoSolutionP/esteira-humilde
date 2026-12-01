@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Verificação de código sem modelo de linguagem. Usada pelo painel e pelo agente que o cliente instala. -->
+  <ItemGroup>
+    <ProjectReference Include="..\ProibidoEntrada.Domain\ProibidoEntrada.Domain.csproj" />
+    <ProjectReference Include="..\ProibidoEntrada.Contratos\ProibidoEntrada.Contratos.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\ProibidoEntrada.Domain\ProibidoEntrada.Domain.csproj" />
+    <ProjectReference Include="..\ProibidoEntrada.Varredura\ProibidoEntrada.Varredura.csproj" />
+    <ProjectReference Include="..\ProibidoEntrada.Contratos\ProibidoEntrada.Contratos.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+</Project>

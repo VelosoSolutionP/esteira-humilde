@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, hml, main]
+  push:
+    branches: [dev, hml, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  testar-dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet run --project tests/ProibidoEntrada.Tests -c Release
+
+  testar-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npm run typecheck
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+
+  validar-imagens:
+    needs: [testar-dotnet, testar-web]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: api
+            dockerfile: src/ProibidoEntrada.Api/Dockerfile
+            contexto: .
+          - nome: agente
+            dockerfile: src/ProibidoEntrada.Agente/Dockerfile
+            contexto: .
+          - nome: web
+            dockerfile: web/Dockerfile
+            contexto: web
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: docker build --pull --file "${{ matrix.dockerfile }}" --tag "proibido-entrada-${{ matrix.nome }}:${GITHUB_SHA}" "${{ matrix.contexto }}"
+
+  # Único check exigido pela proteção das branches dev, hml e main.
+  esteira-ok:
+    if: always()
+    needs: [testar-dotnet, testar-web, validar-imagens]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir resultado dos jobs
+        run: |
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "true" ]; then
+            echo "Algum job falhou ou foi pulado." >&2
+            exit 1
+          fi
+
+  publicar-imagens:
+    if: github.event_name == 'push' && contains(fromJSON('["refs/heads/dev","refs/heads/hml","refs/heads/main"]'), github.ref)
+    needs: validar-imagens
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: api
+            dockerfile: src/ProibidoEntrada.Api/Dockerfile
+            contexto: .
+          - nome: agente
+            dockerfile: src/ProibidoEntrada.Agente/Dockerfile
+            contexto: .
+          - nome: web
+            dockerfile: web/Dockerfile
+            contexto: web
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Preparar nome da imagem
+        run: echo "IMAGE_PREFIX=ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+      - name: Autenticar no GitHub Container Registry
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Construir e publicar imagem
+        run: |
+          # main: <sha>; dev e hml: dev-<sha> / hml-<sha>, mais a tag móvel do ambiente.
+          if [ "$GITHUB_REF_NAME" = "main" ]; then tag="${GITHUB_SHA}"; else tag="${GITHUB_REF_NAME}-${GITHUB_SHA}"; fi
+          image="${IMAGE_PREFIX}-${{ matrix.nome }}:${tag}"
+          movel="${IMAGE_PREFIX}-${{ matrix.nome }}:${GITHUB_REF_NAME}"
+          docker build --pull --file "${{ matrix.dockerfile }}" --tag "$image" "${{ matrix.contexto }}"
+          docker push "$image"
+          docker tag "$image" "$movel"
+          docker push "$movel"

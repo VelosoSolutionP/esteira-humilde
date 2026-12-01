@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ProibidoEntrada.Domain/ProibidoEntrada.Domain.csproj" />
+    <Project Path="src/ProibidoEntrada.Contratos/ProibidoEntrada.Contratos.csproj" />
+    <Project Path="src/ProibidoEntrada.Varredura/ProibidoEntrada.Varredura.csproj" />
+    <Project Path="src/ProibidoEntrada.Agente/ProibidoEntrada.Agente.csproj" />
+    <Project Path="src/ProibidoEntrada.Application/ProibidoEntrada.Application.csproj" />
+    <Project Path="src/ProibidoEntrada.Infrastructure/ProibidoEntrada.Infrastructure.csproj" />
+    <Project Path="src/ProibidoEntrada.Api/ProibidoEntrada.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ProibidoEntrada.Tests/ProibidoEntrada.Tests.csproj" />
+  </Folder>
+</Solution>

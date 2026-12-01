@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <!-- O agente que o cliente instala. Só lê, só chama o painel para fora, nunca abre porta. -->
+  <PropertyGroup>
+    <AssemblyName>proibido-entrada-agente</AssemblyName>
+    <!-- Roda em container Linux. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ProibidoEntrada.Contratos\ProibidoEntrada.Contratos.csproj" />
+    <ProjectReference Include="..\ProibidoEntrada.Varredura\ProibidoEntrada.Varredura.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+</Project>

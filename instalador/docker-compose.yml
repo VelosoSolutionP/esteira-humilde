@@ -1,0 +1,73 @@
+# proibido-ENTRADA: agente de descoberta e diagnóstico da infraestrutura.
+#
+# Por que é assim (cada linha tem um motivo):
+#  - O agente só LÊ. Não muda nada no servidor, nos containers nem nos repositórios.
+#  - Nenhuma porta é aberta: o agente chama o painel (de dentro para fora). Não há o que atacar de fora.
+#  - O agente não toca no socket do Docker. Quem fala com o socket é root na máquina; por isso um proxy
+#    pequeno e conhecido fica no meio e libera SÓ leitura de containers (POST=0: não cria, não para, não apaga).
+#  - O proxy fica numa rede interna sem saída para a internet.
+#  - Sem root, sem nenhuma capability do kernel, raiz do container somente leitura, sem ganhar privilégio.
+#  - Tokens do GitHub/GitLab ficam só aqui, no .env deste servidor. O painel nunca recebe credencial.
+#  - Do código e das variáveis de ambiente sai só o achado mascarado ou o NOME da variável, nunca o valor.
+name: proibido-entrada-agente
+
+services:
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:v0.4.1
+    container_name: pe-docker-proxy
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      POST: 0
+      LOG_LEVEL: warning
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      br.com.velososolution.proibido-entrada.papel: proxy-docker
+    networks: [interna]
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  agente:
+    image: ${PE_IMAGEM:-proibido-entrada-agente:0.2.0}
+    container_name: pe-agente
+    restart: unless-stopped
+    depends_on: [docker-proxy]
+    env_file: .env
+    environment:
+      PE_DOCKER: http://docker-proxy:2375
+      PE_HOST_RAIZ: /host
+      PE_REPOS: /repos
+      PE_DADOS: /dados
+    volumes:
+      # /etc e /proc do servidor, só leitura: portas abertas, SSH, firewall, atualização, disco e agendamentos.
+      - /etc:/host/etc:ro
+      - /proc:/host/proc:ro
+      # Pasta com os repositórios (opcional), só leitura.
+      - ${PE_PASTA_REPOS:-./sem-repositorios}:/repos:ro
+      # Credencial do agente (arquivo 0600). Apagar este volume = instalar de novo com outro convite.
+      - dados:/dados
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [interna, saida]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "test -n \"$(find /tmp/vivo -mmin -5 2>/dev/null)\""]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  dados:
+
+networks:
+  interna:
+    internal: true
+  saida: {}
