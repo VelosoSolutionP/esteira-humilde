@@ -92,9 +92,19 @@ auditoria, e as regras de QA e portão da primeira versão).
 
 ## Esteira CI
 
-Branches: `dev` → `hml` → `main`. Tudo entra por pull request: trabalho em `dev`, promoção por PR `dev → hml` e
-`hml → main`. As três branches são protegidas: exigem PR, o check `esteira-ok` verde, histórico linear, sem force push
-e sem apagar (vale também para o dono).
+Ambientes: `dev` → `hml` → `main`, protegidos (só entra por PR com o check `esteira-ok` verde, sem force push, sem
+apagar; vale também para o dono). O merge é sempre de uma pessoa. Criar branch é livre: quem desenvolve parte de
+qualquer ambiente (`feature/*` da `dev`, `hotfix/*` da `hml` ou da `main`).
+
+O job `conferir-promocao` ([script](.github/scripts/conferir-promocao.sh)) olha os PRs para `hml` e `main` e, quando
+barra, diz no PR o que é, quais commits e o comando para corrigir:
+
+| PR | Regra |
+|---|---|
+| qualquer → `dev` | livre |
+| `dev → hml`, `hml → main` | a origem tem tudo o que já está no destino (senão: **histórico divergente**, traga o destino antes) |
+| `hotfix/*` → `hml`/`main` | criada a partir do destino e sem levar trabalho de ambiente de baixo ainda não promovido (senão: **pulando ambiente**) |
+| `main → hml`, `hml → dev` | retorno de hotfix, livre |
 
 O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) executa os testes .NET, verifica tipos e build do
 Next.js e constrói as imagens da API, do agente e da web; o job `esteira-ok` resume tudo. Push em `dev`, `hml` ou `main`
