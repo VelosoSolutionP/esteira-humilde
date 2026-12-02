@@ -1,0 +1,19 @@
+# Usa um Postgres que já existe em vez do próprio (exemplo: o do ecossistema ZEST,
+# banco "zest", schema "proibido_entrada", com usuário que só enxerga esse schema).
+# No .env: COMPOSE_FILE=docker-compose.yml:docker-compose.zest.yml
+services:
+  postgres:
+    profiles: [desligado]
+
+  api:
+    depends_on: !override
+      redis:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Postgres: "Host=zest-postgres;Port=5432;Database=zest;Username=proibido_entrada;Password=${PE_DB_SENHA:?defina PE_DB_SENHA no .env}"
+    networks: [default, zest]
+
+networks:
+  zest:
+    name: zest_default
+    external: true

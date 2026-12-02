@@ -1,8 +1,24 @@
 name: proibido-entrada
 
-# Postgres: usa o do ecossistema ZEST (container zest-postgres), banco "zest", schema "proibido_entrada",
-# com usuário próprio que só enxerga esse schema. Redis próprio, só nesta máquina.
+# Sobe sozinho: Postgres e Redis próprios, tudo só em 127.0.0.1.
+# Para usar um Postgres que já existe, veja docker-compose.zest.yml (exemplo com o ecossistema ZEST).
 services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: proibido-entrada-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: proibido_entrada
+      POSTGRES_USER: proibido_entrada
+      POSTGRES_PASSWORD: "${PE_DB_SENHA:?defina PE_DB_SENHA no .env}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U proibido_entrada -d proibido_entrada"]
+      interval: 5s
+      retries: 20
+    mem_limit: 256m
+
   redis:
     image: redis:7-alpine
     container_name: proibido-entrada-redis
@@ -25,26 +41,27 @@ services:
     container_name: proibido-entrada-api
     restart: unless-stopped
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
     environment:
       ASPNETCORE_URLS: http://+:8080
       # A máquina vive no limite de inotify; a API não precisa recarregar configuração em tempo real.
       DOTNET_hostBuilder__reloadConfigOnChange: "false"
-      ConnectionStrings__Postgres: "Host=zest-postgres;Port=5432;Database=zest;Username=proibido_entrada;Password=${PE_DB_SENHA:?defina PE_DB_SENHA no .env}"
+      ConnectionStrings__Postgres: "Host=${PE_DB_HOST:-postgres};Port=5432;Database=${PE_DB_NOME:-proibido_entrada};Username=proibido_entrada;Password=${PE_DB_SENHA:?defina PE_DB_SENHA no .env}"
       ConnectionStrings__Redis: "redis:6379"
       Jwt__ChaveAssinatura: "${PE_JWT_CHAVE:?defina PE_JWT_CHAVE no .env}"
-      Varredura__RaizPermitida: ${PE_PASTA_REPOS:-/home/veloso/Veloso}
+      Varredura__RaizPermitida: ${PE_PASTA_REPOS:?defina PE_PASTA_REPOS no .env}
       # Endereço que o agente usa para chamar o painel (vai no comando de instalação).
       Agente__EnderecoPublicoPainel: ${PE_ENDERECO_PAINEL:-http://proibido-entrada-api:8080}
     # Mesmo usuário do computador, para conseguir ler os repositórios.
     user: "${PE_UID:-1000}:${PE_GID:-1000}"
     volumes:
       # Repositórios que a verificação lê, no mesmo caminho do computador. Somente leitura.
-      - ${PE_PASTA_REPOS:-/home/veloso/Veloso}:${PE_PASTA_REPOS:-/home/veloso/Veloso}:ro
+      - ${PE_PASTA_REPOS}:${PE_PASTA_REPOS}:ro
     ports:
       - "127.0.0.1:8130:8080"
-    networks: [default, zest]
     mem_limit: 512m
 
   web:
@@ -62,9 +79,5 @@ services:
     mem_limit: 384m
 
 volumes:
+  postgres-data:
   redis-data:
-
-networks:
-  zest:
-    name: zest_default
-    external: true

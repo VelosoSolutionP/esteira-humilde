@@ -164,7 +164,8 @@ Projetos: `Domain`, `Contratos` (o que o agente manda), `Varredura` (verificaç�
 docker compose up -d --build        # API 127.0.0.1:8130, web 127.0.0.1:3130
 ```
 
-`.env` (não versionar): `PE_DB_SENHA`, `PE_JWT_CHAVE`; opcional `PE_ENDERECO_PAINEL` (endereço que o agente usa).
+`.env` (não versionar): `PE_DB_SENHA`, `PE_JWT_CHAVE`, `PE_PASTA_REPOS`; opcional `PE_ENDERECO_PAINEL` (endereço que o agente usa).
+Postgres já existente: [`docker-compose.zest.yml`](docker-compose.zest.yml).
 
 ## Instalar um agente
 
