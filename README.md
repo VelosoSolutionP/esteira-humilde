@@ -163,6 +163,8 @@ O agente descobre na hora, depois a cada 6 horas ou quando alguém clica **Desco
 
 ## Testes
 
+Antes de abrir PR, rode os testes .NET e, se mexeu na web, `npm run typecheck` dentro de `web/`.
+
 `dotnet run --project tests/ProibidoEntrada.Tests`: 45 testes (esteira contra repositórios git de verdade, diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
 leitura de /proc e do docker inspect sem vazar segredo, convite de uso único, credencial do agente, novos/resolvidos,
 auditoria, e as regras de QA e portão da primeira versão).
