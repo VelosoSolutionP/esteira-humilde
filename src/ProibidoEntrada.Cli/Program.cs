@@ -23,14 +23,15 @@ static int Conferir(Dictionary<string, string> o)
 {
     var ini = Ini.LerArquivo(o.GetValueOrDefault("config") ?? "PE.ini");
     var ctx = ContextoCi.Detectar(Environment.GetEnvironmentVariable);
-    var origem = o.GetValueOrDefault("origem") ?? ctx.Origem;
-    var destino = o.GetValueOrDefault("destino") ?? ctx.Destino;
-    var sha = o.GetValueOrDefault("sha") ?? ctx.ShaOrigem;
+    // Informou origem/destino à mão: não mistura com o PR detectado (o commit dele é de outra branch).
+    var manual = o.ContainsKey("origem") || o.ContainsKey("destino");
+    var origem = manual ? o.GetValueOrDefault("origem") : ctx.Origem;
+    var destino = manual ? o.GetValueOrDefault("destino") : ctx.Destino;
+    var sha = o.GetValueOrDefault("sha") ?? (manual ? null : ctx.ShaOrigem);
     var formato = o.GetValueOrDefault("formato") ?? "auto";
     if (formato == "auto")
         formato = ctx.Plataforma switch { Plataforma.GitHub => "github", Plataforma.GitLab => "gitlab", Plataforma.Azure => "azure", _ => "texto" };
 
-    var manual = o.ContainsKey("origem") || o.ContainsKey("destino");
     if (!manual && !ctx.EhPedido)
         return Escrever("Não é PR/MR; nada a conferir.", 0);
     if (origem is null || destino is null)

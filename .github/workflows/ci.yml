@@ -100,14 +100,14 @@ jobs:
         run: |
           dotnet publish src/ProibidoEntrada.Cli -c Release -r ${{ matrix.rid }} -o saida/bin
           dotnet publish src/ProibidoEntrada.Lib -c Release -r ${{ matrix.rid }} -o saida/lib
-          rm -f saida/bin/*.pdb saida/bin/*.dbg saida/lib/*.pdb saida/lib/*.dbg saida/lib/*.lib saida/lib/*.exp
+          rm -rf saida/bin/*.pdb saida/bin/*.dbg saida/bin/*.dSYM saida/lib/*.pdb saida/lib/*.dbg saida/lib/*.dSYM saida/lib/*.lib saida/lib/*.exp
           ls -la saida/bin saida/lib
       - name: Repositório de cenário
         run: |
           wrappers/repo-de-teste.sh repo-teste
           # Caminho no formato do sistema (no Windows, C:\...), porque é a lib nativa que vai abrir.
           echo "PE_REPO=$(cd repo-teste && (pwd -W 2>/dev/null || pwd))" >> "$GITHUB_ENV"
-          lib=$(ls saida/lib/libpe.*)
+          lib=$(ls saida/lib/libpe.so saida/lib/libpe.dll saida/lib/libpe.dylib 2>/dev/null | head -1)
           echo "PE_LIB=$(cd "$(dirname "$lib")" && (pwd -W 2>/dev/null || pwd))/$(basename "$lib")" >> "$GITHUB_ENV"
       - name: pe
         run: |
