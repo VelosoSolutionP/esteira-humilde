@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- pe: linha de comando dos componentes proibido-ENTRADA. Um binário nativo, roda em qualquer pipeline sem .NET instalado. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>pe</AssemblyName>
+    <RootNamespace>ProibidoEntrada.Cli</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <StripSymbols>true</StripSymbols>
+    <OptimizationPreference>Size</OptimizationPreference>
+  </PropertyGroup>
+  <!-- Binário nativo sai sempre com compilador e runtime corrigidos (CVE-2026-111497, Brotli), seja qual for o SDK de
+       quem compila. Por isso o aviso "Delete explicit ILCompiler reference" é esperado. Remova quando todo SDK em uso
+       já trouxer 10.0.14 ou mais novo. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <RuntimeFrameworkVersion>10.0.14</RuntimeFrameworkVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.DotNet.ILCompiler" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ProibidoEntrada.Esteira\ProibidoEntrada.Esteira.csproj" />
+  </ItemGroup>
+</Project>

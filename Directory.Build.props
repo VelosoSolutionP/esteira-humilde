@@ -11,5 +11,7 @@
     <Product>proibido-ENTRADA</Product>
     <Company>Veloso Solution</Company>
     <Version>0.2.0</Version>
+    <PackageLicenseExpression>LGPL-2.1-or-later</PackageLicenseExpression>
+    <Copyright>proibido-ENTRADA, LGPL 2.1 ou posterior</Copyright>
   </PropertyGroup>
 </Project>

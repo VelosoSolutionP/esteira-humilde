@@ -1,0 +1,20 @@
+# Regras da esteira. Mudou aqui? Quem é admin roda .github/scripts/aplicar-esteira.py para valer no GitHub.
+
+# Quem libera o merge em cada ambiente:
+#   todos  = qualquer pessoa com escrita no repositório (sempre por PR com esteira verde)
+#   devops = só o time de DevOps; o merge de qualquer outra pessoa é recusado pelo GitHub
+liberacao:
+  dev: todos
+  hml: todos
+  main: devops
+
+# Times da organização no GitHub (slug). Em conta pessoal não existe time: o dono faz os dois papéis.
+#   devops  = libera os ambientes marcados como devops
+#   excecao = dono, sócio, diretoria: pode passar por cima do fluxo, e tudo o que fizer fica auditado
+times:
+  devops: devops
+  excecao: diretoria
+
+# Logins do DevOps, para a auditoria saber se um merge foi pelo fluxo.
+devops:
+  - VelosoSolutionP

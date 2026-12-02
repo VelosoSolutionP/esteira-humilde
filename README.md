@@ -14,6 +14,83 @@ vigia contra invasão e queda. O painel é só controle.
  └──────────────────────────────┘                      └──────────────────────────┘
 ```
 
+## Software livre
+
+> **Tudo vai estar disponível na comunidade DevHumilde, sem custo:** código, componentes, biblioteca nativa, wrappers
+> para cada linguagem, modelos de esteira e documentação.
+
+Licença **LGPL 2.1 ou posterior** ([LICENSE](LICENSE)), a mesma do Projeto ACBr: pode usar, inclusive dentro de sistema
+fechado; quem melhorar um componente devolve a melhoria. Não há cobrança de licença, uso ou execução.
+
+Suporte da comunidade por issues, sem prazo: estude a documentação e o código. Quem quer acompanhamento direto até
+finalizar contrata **assessoria**, que é o único serviço cobrado.
+
+## Componentes
+
+Cada componente é usável sozinho, no costume ACBr. Configuração em `PE.ini` (`[Secao]` e `Chave=Valor`).
+
+| Componente | O que faz | Situação |
+|---|---|---|
+| `ProibidoEntrada.Esteira` | Regra de entrada nos ambientes (dev → hml → main): promoção, hotfix, retorno, histórico divergente | pronto |
+| `pe` (`ProibidoEntrada.Cli`) | Linha de comando dos componentes, binário nativo sem .NET instalado | pronto |
+| `ProibidoEntrada.Varredura` | Verificação de código, Dockerfile, compose e pipeline | pronto (será dividido em Codigo, Docker, Pipeline) |
+| `libpe` (`ProibidoEntrada.Lib`) | Biblioteca nativa (`.so`/`.dll`/`.dylib`) no costume ACBrLib, para qualquer linguagem | pronto |
+| `wrappers/` | C, Python, Java, Node, Go, PHP, Delphi/Lazarus | ver tabela abaixo |
+
+### pe
+
+```bash
+dotnet publish src/ProibidoEntrada.Cli -c Release -r linux-x64 -o saida   # gera saida/pe (nativo, ~2,5 MB)
+pe esteira conferir                                   # dentro de um PR/MR: GitHub, GitLab e Azure detectados sozinhos
+pe esteira conferir --origem hotfix/x --destino main  # local ou em outra CI
+pe esteira conferir --origem dev --destino hml --formato json
+```
+
+Saída: `0` aprovado, `1` barrado (com os commits e o comando para corrigir), `2` erro. Formatos: `github` (anotação no
+PR e resumo), `gitlab`, `azure` (`##vso`), `texto`, `json`. `PE.ini`:
+
+```ini
+[Esteira]
+Ambientes=dev,hml,main   ; do mais baixo para o mais alto
+Remoto=origin
+```
+
+### libpe (qualquer linguagem)
+
+```bash
+dotnet publish src/ProibidoEntrada.Lib -c Release -r linux-x64 -o saida   # libpe.so (~2 MB); win-x64 → libpe.dll; osx-arm64 → libpe.dylib
+```
+
+Cabeçalho em [`include/pe.h`](include/pe.h). Mesmo costume do ACBrLib:
+
+| Função | O que faz |
+|---|---|
+| `PE_Inicializar(eArqConfig)` / `PE_Finalizar()` | Ciclo de vida; `eArqConfig` é o `PE.ini` (vazio = padrão) |
+| `PE_Nome`, `PE_Versao`, `PE_UltimoRetorno` | Informações e a última resposta ou mensagem de erro, inteira |
+| `PE_ConfigLerValor`, `PE_ConfigGravarValor`, `PE_ConfigGravar` | Ler, mudar e gravar o `PE.ini` |
+| `PE_EsteiraConferir(eOrigem, eDestino, eSha, ePastaRepo, sResposta, esTamanho)` | Componente Esteira; resposta em JSON |
+
+- Texto em UTF-8; convenção `cdecl` em todas as plataformas.
+- `esTamanho` entra com o tamanho do buffer e sai com o tamanho da resposta. Se sair maior ou igual ao buffer, a
+  resposta foi cortada: leia inteira com `PE_UltimoRetorno`.
+- Retorno: `0` ok/aprovado, `1` barrado, negativo é erro (`-1` não inicializada, `-2` parâmetro, `-10` erro), com a
+  mensagem em `PE_UltimoRetorno`.
+- Uma instância por processo; chamadas de várias threads são serializadas.
+
+| Linguagem | Arquivo | Como chama | Testado na CI |
+|---|---|---|---|
+| C / C++ | [`wrappers/c/exemplo.c`](wrappers/c/exemplo.c) | `#include "pe.h"`, `-lpe` | sim (Linux) |
+| Python 3 | [`wrappers/python/proibido_entrada.py`](wrappers/python/proibido_entrada.py) | `ctypes`, só biblioteca padrão | sim (Linux, Windows, macOS) |
+| Java 17+ | [`wrappers/java/`](wrappers/java/src/proibidoentrada/LibPE.java) | JNA 5.x | sim (Linux) |
+| Node.js | [`wrappers/node/proibido-entrada.js`](wrappers/node/proibido-entrada.js) | `koffi` | sim (Linux) |
+| Go | [`wrappers/go/pe.go`](wrappers/go/pe.go) | cgo | sim (Linux) |
+| PHP 7.4+ | [`wrappers/php/LibPE.php`](wrappers/php/LibPE.php) | extensão FFI | sim (Linux) |
+| Delphi / Lazarus | [`wrappers/pascal/ProibidoEntrada.pas`](wrappers/pascal/ProibidoEntrada.pas) | `external`, `cdecl` | não (sem compilador Pascal na CI) |
+
+Cada execução da CI deixa para baixar os artefatos `nativo-linux-x64`, `nativo-win-x64` e `nativo-osx-arm64`, com
+`pe`, `libpe`, `pe.h`, wrappers e licença. [`wrappers/repo-de-teste.sh`](wrappers/repo-de-teste.sh) monta o
+repositório de cenário que os testes usam.
+
 ## Fases
 
 | Fase | O quê | Estado |
@@ -88,15 +165,38 @@ O agente descobre na hora, depois a cada 6 horas ou quando alguém clica **Desco
 
 Antes de abrir PR, rode os testes .NET e, se mexeu na web, `npm run typecheck` dentro de `web/`.
 
-`dotnet run --project tests/ProibidoEntrada.Tests`: 38 testes (diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
+`dotnet run --project tests/ProibidoEntrada.Tests`: 45 testes (esteira contra repositórios git de verdade, diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
 leitura de /proc e do docker inspect sem vazar segredo, convite de uso único, credencial do agente, novos/resolvidos,
 auditoria, e as regras de QA e portão da primeira versão).
 
 ## Esteira CI
 
-Branches: `dev` → `hml` → `main`. Tudo entra por pull request: trabalho em `dev`, promoção por PR `dev → hml` e
-`hml → main`. As três branches são protegidas: exigem PR, o check `esteira-ok` verde, histórico linear, sem force push
-e sem apagar (vale também para o dono).
+Ambientes: `dev` → `hml` → `main`. Só entra por PR com o check `esteira-ok` verde; ninguém faz force push nem apaga
+ambiente. O merge é sempre de uma pessoa. Criar branch é livre: quem desenvolve parte de qualquer ambiente
+(`feature/*` da `dev`, `hotfix/*` da `hml` ou da `main`).
+
+**Quem libera cada ambiente** fica em [`.github/esteira.yml`](.github/esteira.yml): `todos` ou `devops`. Padrão:
+`dev` e `hml` todos, `main` só DevOps (empresa que libera só `dev` troca `hml` para `devops`). Em ambiente `devops`, o
+merge de qualquer outra pessoa é recusado pelo próprio GitHub (ruleset), mesmo clicando no botão. Depois de mudar o
+arquivo, um admin roda `python3 .github/scripts/aplicar-esteira.py`.
+
+**Exceção:** dono, sócio e diretoria (time `excecao`; em conta pessoal, o dono) podem passar por cima do fluxo. Não é
+bloqueado, é **auditado**: o workflow [`auditoria.yml`](.github/workflows/auditoria.yml) registra tudo o que entra em
+`dev`, `hml` e `main` (quem, quando, PR, esteira, quem liberou) na branch `auditoria`, em `auditoria/AAAA.jsonl`, com
+hash encadeado (mexer numa linha quebra a cadeia) e sem force push nem apagar. Entrada fora do fluxo (sem PR, esteira
+vermelha, liberado por quem não é DevOps) abre issue `auditoria-excecao`. As regras valem como estavam antes do push:
+não dá para se autorizar no mesmo commit. Limite honesto: admin do repositório consegue desligar os rulesets; para
+resguardo fora do alcance dele, o registro vai também para a auditoria encadeada do painel (fase 2).
+
+O job `conferir-promocao` (componente Esteira, pelo `pe`) olha os PRs para `hml` e `main` e, quando
+barra, diz no PR o que é, quais commits e o comando para corrigir:
+
+| PR | Regra |
+|---|---|
+| qualquer → `dev` | livre |
+| `dev → hml`, `hml → main` | a origem tem tudo o que já está no destino (senão: **histórico divergente**, traga o destino antes) |
+| `hotfix/*` → `hml`/`main` | criada a partir do destino e sem levar trabalho de ambiente de baixo ainda não promovido (senão: **pulando ambiente**) |
+| `main → hml`, `hml → dev` | retorno de hotfix, livre |
 
 O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) executa os testes .NET, verifica tipos e build do
 Next.js e constrói as imagens da API, do agente e da web; o job `esteira-ok` resume tudo. Push em `dev`, `hml` ou `main`

@@ -60,10 +60,107 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: docker build --pull --file "${{ matrix.dockerfile }}" --tag "proibido-entrada-${{ matrix.nome }}:${GITHUB_SHA}" "${{ matrix.contexto }}"
 
+  # Branch é livre: quem desenvolve cria a partir de qualquer ambiente (dev, hml, main).
+  # O que se confere é o PR para hml e main: nada pula ambiente e nada entra com histórico divergente.
+  # Componente Esteira pela linha de comando: detecta o PR sozinho (o mesmo pe roda no GitLab e no Azure).
+  conferir-promocao:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet run --project src/ProibidoEntrada.Cli -c Release -- esteira conferir
+
+  # Binários nativos (pe e libpe) para Linux, Windows e macOS, testados em cada linguagem.
+  # Ficam para baixar em cada execução (artefato nativo-<rid>): comunidade DevHumilde, sem custo.
+  nativo:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+          - os: macos-latest
+            rid: osx-arm64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 10.0.x
+      - name: Compilar pe e libpe
+        run: |
+          dotnet publish src/ProibidoEntrada.Cli -c Release -r ${{ matrix.rid }} -o saida/bin
+          dotnet publish src/ProibidoEntrada.Lib -c Release -r ${{ matrix.rid }} -o saida/lib
+          rm -rf saida/bin/*.pdb saida/bin/*.dbg saida/bin/*.dSYM saida/lib/*.pdb saida/lib/*.dbg saida/lib/*.dSYM saida/lib/*.lib saida/lib/*.exp
+          ls -la saida/bin saida/lib
+      - name: Repositório de cenário
+        run: |
+          wrappers/repo-de-teste.sh repo-teste
+          # Caminho no formato do sistema (no Windows, C:\...), porque é a lib nativa que vai abrir.
+          echo "PE_REPO=$(cd repo-teste && (pwd -W 2>/dev/null || pwd))" >> "$GITHUB_ENV"
+          for lib in saida/lib/libpe.so saida/lib/libpe.dll saida/lib/libpe.dylib; do [ -f "$lib" ] && break; done
+          test -f "$lib"
+          echo "PE_LIB=$(cd "$(dirname "$lib")" && (pwd -W 2>/dev/null || pwd))/$(basename "$lib")" >> "$GITHUB_ENV"
+      - name: pe
+        run: |
+          ./saida/bin/pe versao
+          cd repo-teste
+          set +e; ../saida/bin/pe esteira conferir --origem feat/x --destino main; codigo=$?; set -e
+          test "$codigo" -eq 1   # 1 = barrado (o esperado); 0 ou 2 é falha
+      - name: Python
+        run: $(command -v python || command -v python3) -I wrappers/python/teste.py "$PE_REPO"
+      - name: C
+        if: runner.os == 'Linux'
+        run: |
+          gcc -Wall -Wextra -Werror wrappers/c/exemplo.c -Iinclude -Lsaida/lib -lpe -o exemplo-c
+          LD_LIBRARY_PATH=saida/lib ./exemplo-c "$PE_REPO" dev hml
+      - name: Java (JNA)
+        if: runner.os == 'Linux'
+        run: |
+          u=https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar
+          curl -sSfL -o jna.jar "$u"
+          echo "33d12735bef894440780fce64f9758d420c7bae2  jna.jar" | sha1sum -c -
+          javac -encoding UTF-8 -cp jna.jar -d classes wrappers/java/src/proibidoentrada/*.java
+          java -Djna.library.path=saida/lib -cp jna.jar:classes proibidoentrada.Teste "$PE_REPO"
+      - name: Node (koffi)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p koffi && (cd koffi && npm init -y >/dev/null && npm i --ignore-scripts --no-audit --no-fund koffi@2.16.4)
+          NODE_PATH=koffi/node_modules node wrappers/node/teste.js "$PE_REPO"
+      - name: Go (cgo)
+        if: runner.os == 'Linux'
+        run: |
+          cd wrappers/go
+          CGO_LDFLAGS="-L$GITHUB_WORKSPACE/saida/lib" LD_LIBRARY_PATH="$GITHUB_WORKSPACE/saida/lib" go test -v ./...
+      - name: PHP (FFI)
+        if: runner.os == 'Linux'
+        run: |
+          if php -m | grep -qi '^ffi$'; then php -d ffi.enable=1 wrappers/php/teste.php "$PE_REPO"
+          else echo "::warning title=PHP sem FFI::O PHP deste runner não tem a extensão FFI; wrapper PHP não testado."; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nativo-${{ matrix.rid }}
+          path: |
+            saida/bin
+            saida/lib
+            include
+            wrappers
+            LICENSE
+          retention-days: 30
+
   # Único check exigido pela proteção das branches dev, hml e main.
   esteira-ok:
     if: always()
-    needs: [testar-dotnet, testar-web, validar-imagens]
+    needs: [conferir-promocao, nativo, testar-dotnet, testar-web, validar-imagens]
     runs-on: ubuntu-latest
     steps:
       - name: Conferir resultado dos jobs

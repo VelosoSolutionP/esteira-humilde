@@ -7,3 +7,6 @@ web/.next/
 instalador/.env
 instalador/sem-repositorios/
 web/tsconfig.tsbuildinfo
+saida/
+__pycache__/
+*.pyc
