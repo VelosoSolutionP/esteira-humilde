@@ -84,7 +84,7 @@ Cabeçalho em [`include/pe.h`](include/pe.h). Mesmo costume do ACBrLib:
 | Java 17+ | [`wrappers/java/`](wrappers/java/src/proibidoentrada/LibPE.java) | JNA 5.x | sim (Linux) |
 | Node.js | [`wrappers/node/proibido-entrada.js`](wrappers/node/proibido-entrada.js) | `koffi` | sim (Linux) |
 | Go | [`wrappers/go/pe.go`](wrappers/go/pe.go) | cgo | sim (Linux) |
-| PHP 7.4+ | [`wrappers/php/LibPE.php`](wrappers/php/LibPE.php) | extensão FFI | se o runner tiver FFI (senão, aviso) |
+| PHP 7.4+ | [`wrappers/php/LibPE.php`](wrappers/php/LibPE.php) | extensão FFI | sim (Linux) |
 | Delphi / Lazarus | [`wrappers/pascal/ProibidoEntrada.pas`](wrappers/pascal/ProibidoEntrada.pas) | `external`, `cdecl` | não (sem compilador Pascal na CI) |
 
 Cada execução da CI deixa para baixar os artefatos `nativo-linux-x64`, `nativo-win-x64` e `nativo-osx-arm64`, com
