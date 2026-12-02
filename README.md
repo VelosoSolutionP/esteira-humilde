@@ -14,6 +14,43 @@ vigia contra invasão e queda. O painel é só controle.
  └──────────────────────────────┘                      └──────────────────────────┘
 ```
 
+## Software livre
+
+Licença **LGPL 2.1 ou posterior** ([LICENSE](LICENSE)), a mesma do Projeto ACBr: pode usar, inclusive dentro de sistema
+fechado; quem melhorar um componente devolve a melhoria. Não há cobrança de licença, uso ou execução.
+
+Suporte da comunidade por issues, sem prazo: estude a documentação e o código. Quem quer acompanhamento direto até
+finalizar contrata **assessoria**, que é o único serviço cobrado.
+
+## Componentes
+
+Cada componente é usável sozinho, no costume ACBr. Configuração em `PE.ini` (`[Secao]` e `Chave=Valor`).
+
+| Componente | O que faz | Situação |
+|---|---|---|
+| `ProibidoEntrada.Esteira` | Regra de entrada nos ambientes (dev → hml → main): promoção, hotfix, retorno, histórico divergente | pronto |
+| `pe` (`ProibidoEntrada.Cli`) | Linha de comando dos componentes, binário nativo sem .NET instalado | pronto |
+| `ProibidoEntrada.Varredura` | Verificação de código, Dockerfile, compose e pipeline | pronto (será dividido em Codigo, Docker, Pipeline) |
+| Biblioteca nativa (`libpe`) | Funções C para qualquer linguagem (Python, Java, PHP, Node, Go, Delphi/Lazarus) | próximo |
+
+### pe
+
+```bash
+dotnet publish src/ProibidoEntrada.Cli -c Release -r linux-x64 -o saida   # gera saida/pe (nativo, ~2,5 MB)
+pe esteira conferir                                   # dentro de um PR/MR: GitHub, GitLab e Azure detectados sozinhos
+pe esteira conferir --origem hotfix/x --destino main  # local ou em outra CI
+pe esteira conferir --origem dev --destino hml --formato json
+```
+
+Saída: `0` aprovado, `1` barrado (com os commits e o comando para corrigir), `2` erro. Formatos: `github` (anotação no
+PR e resumo), `gitlab`, `azure` (`##vso`), `texto`, `json`. `PE.ini`:
+
+```ini
+[Esteira]
+Ambientes=dev,hml,main   ; do mais baixo para o mais alto
+Remoto=origin
+```
+
 ## Fases
 
 | Fase | O quê | Estado |
@@ -86,7 +123,7 @@ O agente descobre na hora, depois a cada 6 horas ou quando alguém clica **Desco
 
 ## Testes
 
-`dotnet run --project tests/ProibidoEntrada.Tests`: 38 testes (diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
+`dotnet run --project tests/ProibidoEntrada.Tests`: 45 testes (esteira contra repositórios git de verdade, diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
 leitura de /proc e do docker inspect sem vazar segredo, convite de uso único, credencial do agente, novos/resolvidos,
 auditoria, e as regras de QA e portão da primeira versão).
 
@@ -109,7 +146,7 @@ vermelha, liberado por quem não é DevOps) abre issue `auditoria-excecao`. As r
 não dá para se autorizar no mesmo commit. Limite honesto: admin do repositório consegue desligar os rulesets; para
 resguardo fora do alcance dele, o registro vai também para a auditoria encadeada do painel (fase 2).
 
-O job `conferir-promocao` ([script](.github/scripts/conferir-promocao.sh)) olha os PRs para `hml` e `main` e, quando
+O job `conferir-promocao` (componente Esteira, pelo `pe`) olha os PRs para `hml` e `main` e, quando
 barra, diz no PR o que é, quais commits e o comando para corrigir:
 
 | PR | Regra |

@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ProibidoEntrada.Infrastructure\ProibidoEntrada.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\ProibidoEntrada.Agente\ProibidoEntrada.Agente.csproj" />
+    <ProjectReference Include="..\..\src\ProibidoEntrada.Esteira\ProibidoEntrada.Esteira.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

@@ -62,24 +62,36 @@ jobs:
 
   # Branch é livre: quem desenvolve cria a partir de qualquer ambiente (dev, hml, main).
   # O que se confere é o PR para hml e main: nada pula ambiente e nada entra com histórico divergente.
+  # Componente Esteira pela linha de comando: detecta o PR sozinho (o mesmo pe roda no GitLab e no Azure).
   conferir-promocao:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
-      - name: Conferir origem e histórico
-        env:
-          EVENTO: ${{ github.event_name }}
-          ORIGEM: ${{ github.head_ref }}
-          DESTINO: ${{ github.base_ref }}
-          SHA_ORIGEM: ${{ github.event.pull_request.head.sha }}
-        run: bash .github/scripts/conferir-promocao.sh
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet run --project src/ProibidoEntrada.Cli -c Release -- esteira conferir
+
+  # Binário nativo do pe (roda sem .NET instalado): o que vai para outras linguagens e pipelines.
+  pe-nativo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish src/ProibidoEntrada.Cli -c Release -r linux-x64 -o saida/pe
+      - name: Conferir o binário
+        run: |
+          ./saida/pe/pe versao
+          ./saida/pe/pe esteira conferir --origem dev --destino dev --formato json
 
   # Único check exigido pela proteção das branches dev, hml e main.
   esteira-ok:
     if: always()
-    needs: [conferir-promocao, testar-dotnet, testar-web, validar-imagens]
+    needs: [conferir-promocao, pe-nativo, testar-dotnet, testar-web, validar-imagens]
     runs-on: ubuntu-latest
     steps:
       - name: Conferir resultado dos jobs
