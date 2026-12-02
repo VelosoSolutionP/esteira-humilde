@@ -211,6 +211,49 @@ public class VerificadorInfraTests
 
 public class ColetoresTests
 {
+    static JsonElement Politica(string tipo, string escopo, string settingsExtra = "", bool ativa = true, bool bloqueia = true) =>
+        JsonDocument.Parse($$"""
+            { "isEnabled": {{(ativa ? "true" : "false")}}, "isBlocking": {{(bloqueia ? "true" : "false")}},
+              "type": { "id": "{{tipo}}" }, "settings": { {{settingsExtra}} "scope": [ {{escopo}} ] } }
+            """).RootElement.Clone();
+
+    const string MinRevisores = "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd";
+    const string Build = "0609b952-1397-4640-95ec-e00a01b2c241";
+    const string Repo = "6f1c2a3e-0000-0000-0000-000000000001";
+
+    [Fact]
+    public void Azure_sem_politica_na_branch_e_sem_protecao()
+    {
+        // Política de outro repositório e de outra branch não contam.
+        ColetorGit.ProtecaoAzure(
+        [
+            Politica(Build, """{ "repositoryId": "outro", "refName": "refs/heads/main", "matchKind": "Exact" }"""),
+            Politica(Build, $$"""{ "repositoryId": "{{Repo}}", "refName": "refs/heads/dev", "matchKind": "Exact" }"""),
+            Politica(Build, $$"""{ "repositoryId": "{{Repo}}", "refName": "refs/heads/main", "matchKind": "Exact" }""", ativa: false),
+            Politica(Build, $$"""{ "repositoryId": "{{Repo}}", "refName": "refs/heads/main", "matchKind": "Exact" }""", bloqueia: false),
+        ], Repo, "refs/heads/main").ShouldBe((false, false));
+    }
+
+    [Fact]
+    public void Azure_build_obrigatorio_protege_mas_sem_revisao()
+    {
+        ColetorGit.ProtecaoAzure([Politica(Build, $$"""{ "repositoryId": "{{Repo}}", "refName": "refs/heads/main", "matchKind": "Exact" }""")],
+            Repo, "refs/heads/main").ShouldBe((true, false));
+    }
+
+    [Fact]
+    public void Azure_revisao_vale_por_projeto_e_prefixo_mas_nao_se_o_autor_aprova()
+    {
+        // Sem repositoryId = todos os repositórios do projeto; Prefix cobre refs/heads/main.
+        var projetoTodo = """{ "refName": "refs/heads/", "matchKind": "Prefix" }""";
+        ColetorGit.ProtecaoAzure([Politica(MinRevisores, projetoTodo, """ "minimumApproverCount": 1, "creatorVoteCounts": false, """)],
+            Repo, "refs/heads/main").ShouldBe((true, true));
+        ColetorGit.ProtecaoAzure([Politica(MinRevisores, projetoTodo, """ "minimumApproverCount": 1, "creatorVoteCounts": true, """)],
+            Repo, "refs/heads/main").ShouldBe((true, false));
+        ColetorGit.ProtecaoAzure([Politica(MinRevisores, projetoTodo, """ "minimumApproverCount": 0, """)],
+            Repo, "refs/heads/main").ShouldBe((true, false));
+    }
+
     [Fact]
     public void Le_portas_em_escuta_do_proc()
     {

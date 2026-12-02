@@ -55,7 +55,7 @@ public sealed class ColetorCertificados(OpcoesAgente o)
 }
 
 /// <summary>
-/// Contas no GitHub e no GitLab, com o token do próprio cliente. O token fica só no agente:
+/// Contas no GitHub, no GitLab e no Azure DevOps, com o token do próprio cliente. O token fica só no agente:
 /// o painel nunca recebe nem guarda credencial de repositório.
 /// </summary>
 public sealed class ColetorGit(OpcoesAgente o, IHttpClientFactory fabrica)
@@ -69,6 +69,10 @@ public sealed class ColetorGit(OpcoesAgente o, IHttpClientFactory fabrica)
             saida.Add(await Proteger("GitHub", () => Github(gh, ct)));
         if (o.GitlabToken is { } gl)
             saida.Add(await Proteger("GitLab", () => Gitlab(gl, ct)));
+        if (o.AzureToken is { } az)
+            saida.Add(o.AzureUrl is { } url
+                ? await Proteger("Azure DevOps", () => Azure(az, url, ct))
+                : new InfoContaGit { Provedor = "Azure DevOps", Conectou = false, Erro = "Defina PE_AZURE_URL (https://dev.azure.com/sua-org)." });
         return saida;
     }
 
@@ -219,5 +223,123 @@ public sealed class ColetorGit(OpcoesAgente o, IHttpClientFactory fabrica)
             }
         }
         return new InfoContaGit { Provedor = "GitLab", Conta = eu.GetProperty("username").GetString() ?? "", Conectou = true, Repos = repos };
+    }
+
+    // ---------- Azure DevOps ----------
+
+    const string ApiAzure = "api-version=7.1";
+    const string PoliticaMinimoRevisores = "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd";
+    const string PoliticaRevisoresObrigatorios = "fd2167ab-b0be-447a-8ec8-39368250530e";
+
+    async Task<InfoContaGit> Azure(string token, Uri url, CancellationToken ct)
+    {
+        var http = fabrica.CreateClient("azure");
+        http.BaseAddress = url;
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes(":" + token)));
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+
+        var lista = await JsonAzure(http, $"_apis/git/repositories?{ApiAzure}", ct)
+                    ?? throw new HttpRequestException("O token não tem acesso aos repositórios (precisa de Code: Read).");
+        var politicasPorProjeto = new Dictionary<string, List<JsonElement>?>();
+        var repos = new List<InfoRepoRemoto>();
+        foreach (var r in lista.GetProperty("value").EnumerateArray().Take(MaxRepos))
+        {
+            var projeto = r.GetProperty("project");
+            var idProjeto = projeto.GetProperty("id").GetString()!;
+            var desativado = r.TryGetProperty("isDisabled", out var d) && d.GetBoolean();
+            var refBranch = r.TryGetProperty("defaultBranch", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : null;
+            bool? protegida = null, revisao = null;
+            if (!desativado && refBranch is not null)
+            {
+                if (!politicasPorProjeto.TryGetValue(idProjeto, out var politicas))
+                    politicasPorProjeto[idProjeto] = politicas = await PoliticasAzure(http, idProjeto, ct);
+                if (politicas is not null)
+                    (protegida, revisao) = ProtecaoAzure(politicas, r.GetProperty("id").GetString()!, refBranch);
+            }
+            repos.Add(new InfoRepoRemoto
+            {
+                Nome = $"{projeto.GetProperty("name").GetString()}/{r.GetProperty("name").GetString()}",
+                Publico = projeto.TryGetProperty("visibility", out var v) && v.GetString() == "public",
+                Arquivado = desativado,
+                BranchPadrao = refBranch?.Replace("refs/heads/", ""),
+                BranchProtegida = protegida,
+                ExigeRevisao = revisao,
+                // Force push no Azure é permissão de segurança, não política de branch; fica sem dizer.
+                PermiteForcePush = null,
+            });
+        }
+        return new InfoContaGit { Provedor = "Azure DevOps", Conta = url.AbsolutePath.Trim('/'), Conectou = true, Repos = repos };
+    }
+
+    /// <summary>Todas as políticas do projeto (paginadas). null quando o token não pode ler.</summary>
+    static async Task<List<JsonElement>?> PoliticasAzure(HttpClient http, string projeto, CancellationToken ct)
+    {
+        var saida = new List<JsonElement>();
+        string? continuacao = null;
+        for (var pagina = 0; pagina < 20; pagina++)
+        {
+            var caminho = $"{Uri.EscapeDataString(projeto)}/_apis/policy/configurations?{ApiAzure}&$top=200"
+                          + (continuacao is null ? "" : "&continuationToken=" + Uri.EscapeDataString(continuacao));
+            using var resp = await http.GetAsync(caminho, ct);
+            if (!EhJson(resp))
+                return null;
+            var corpo = await resp.Content.ReadFromJsonAsync<JsonElement>(ct);
+            saida.AddRange(corpo.GetProperty("value").EnumerateArray().Select(x => x.Clone()));
+            continuacao = resp.Headers.TryGetValues("x-ms-continuationtoken", out var c) ? c.FirstOrDefault() : null;
+            if (string.IsNullOrEmpty(continuacao))
+                break;
+        }
+        return saida;
+    }
+
+    /// <summary>
+    /// No Azure Repos qualquer política obrigatória na branch já impede push direto (só entra por PR).
+    /// Revisão conta quando exige aprovação de alguém que não é o autor, ou revisor obrigatório.
+    /// </summary>
+    public static (bool Protegida, bool ExigeRevisao) ProtecaoAzure(IEnumerable<JsonElement> politicas, string idRepo, string refBranch)
+    {
+        var aplicaveis = politicas.Where(p =>
+            p.TryGetProperty("isEnabled", out var e) && e.GetBoolean()
+            && p.TryGetProperty("isBlocking", out var bl) && bl.GetBoolean()
+            && !(p.TryGetProperty("isDeleted", out var del) && del.GetBoolean())
+            && p.TryGetProperty("settings", out var s) && s.TryGetProperty("scope", out var escopos)
+            && escopos.EnumerateArray().Any(x => ValeParaBranch(x, idRepo, refBranch))).ToList();
+
+        var revisao = aplicaveis.Any(p =>
+        {
+            var tipo = p.GetProperty("type").GetProperty("id").GetString();
+            var s = p.GetProperty("settings");
+            if (tipo == PoliticaRevisoresObrigatorios)
+                return true;
+            return tipo == PoliticaMinimoRevisores
+                   && s.TryGetProperty("minimumApproverCount", out var n) && n.GetInt32() > 0
+                   && !(s.TryGetProperty("creatorVoteCounts", out var autor) && autor.GetBoolean());
+        });
+        return (aplicaveis.Count > 0, revisao);
+    }
+
+    static bool ValeParaBranch(JsonElement escopo, string idRepo, string refBranch)
+    {
+        if (escopo.TryGetProperty("repositoryId", out var r) && r.ValueKind == JsonValueKind.String
+            && !string.Equals(r.GetString(), idRepo, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!escopo.TryGetProperty("refName", out var rf) || rf.ValueKind != JsonValueKind.String)
+            return true;
+        var nome = rf.GetString()!;
+        var prefixo = escopo.TryGetProperty("matchKind", out var m) && string.Equals(m.GetString(), "Prefix", StringComparison.OrdinalIgnoreCase);
+        return prefixo ? refBranch.StartsWith(nome, StringComparison.OrdinalIgnoreCase) : string.Equals(refBranch, nome, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Token inválido no Azure volta 203 com a página de login em HTML, não 401.</summary>
+    static bool EhJson(HttpResponseMessage r) =>
+        r.StatusCode == System.Net.HttpStatusCode.OK && r.Content.Headers.ContentType?.MediaType == "application/json";
+
+    static async Task<JsonElement?> JsonAzure(HttpClient http, string caminho, CancellationToken ct)
+    {
+        using var resp = await http.GetAsync(caminho, ct);
+        if (resp.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.NonAuthoritativeInformation)
+            throw new HttpRequestException("Token do Azure DevOps recusado (vencido ou sem acesso à organização).");
+        return EhJson(resp) ? await resp.Content.ReadFromJsonAsync<JsonElement>(ct) : null;
     }
 }

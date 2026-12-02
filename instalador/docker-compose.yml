@@ -7,7 +7,7 @@
 #    pequeno e conhecido fica no meio e libera SÓ leitura de containers (POST=0: não cria, não para, não apaga).
 #  - O proxy fica numa rede interna sem saída para a internet.
 #  - Sem root, sem nenhuma capability do kernel, raiz do container somente leitura, sem ganhar privilégio.
-#  - Tokens do GitHub/GitLab ficam só aqui, no .env deste servidor. O painel nunca recebe credencial.
+#  - Tokens do GitHub/GitLab/Azure DevOps ficam só aqui, no .env deste servidor. O painel nunca recebe credencial.
 #  - Do código e das variáveis de ambiente sai só o achado mascarado ou o NOME da variável, nunca o valor.
 name: proibido-entrada-agente
 

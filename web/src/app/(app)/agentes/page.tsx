@@ -19,7 +19,7 @@ const PROTECOES = [
   ["Só lê", "/etc, /proc e os repositórios entram em modo somente leitura. Nada é alterado nesta fase."],
   ["Não toca no socket do Docker", "Quem fala com o socket é root na máquina. Um proxy no meio libera só leitura de containers."],
   ["Sem root e sem privilégio", "Usuário sem privilégio, nenhuma capability do kernel, raiz do container somente leitura."],
-  ["Segredo não sai", "Do código vai o trecho mascarado; das variáveis de ambiente, só o nome. Tokens do GitHub/GitLab ficam no servidor."],
+  ["Segredo não sai", "Do código vai o trecho mascarado; das variáveis de ambiente, só o nome. Tokens do GitHub/GitLab/Azure DevOps ficam no servidor."],
   ["Convite de uso único", "Vale 24 horas e uma instalação. O agente troca por uma credencial própria, guardada só como hash aqui."],
 ];
 
