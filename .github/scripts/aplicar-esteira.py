@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Aplica .github/esteira.yml no GitHub como rulesets. Rode como admin do repositório: python3 .github/scripts/aplicar-esteira.py
+"""Aplica .github/esteira.yml no GitHub como rulesets. Rode como admin do repositório:
+    python3 .github/scripts/aplicar-esteira.py [dono/repositorio]   (sem argumento: o repositório da pasta atual)
 
 Por ambiente (dev, hml, main):
   esteira-<amb>    PR obrigatório + check esteira-ok. Exceção (dono/diretoria) pode passar por cima; a auditoria registra.
@@ -22,8 +23,10 @@ def gh(*args, entrada=None):
 
 def main():
     cfg = yaml.safe_load(open(".github/esteira.yml"))
-    repo = subprocess.run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
-                          capture_output=True, text=True, check=True).stdout.strip()
+    repo = sys.argv[1] if len(sys.argv) > 1 else subprocess.run(
+        ["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
+        capture_output=True, text=True, check=True).stdout.strip()
+    print(f"repositório: {repo}")
     dono = gh(f"repos/{repo}")["owner"]
     org = dono["type"] == "Organization"
 

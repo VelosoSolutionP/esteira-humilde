@@ -178,7 +178,7 @@ ambiente. O merge é sempre de uma pessoa. Criar branch é livre: quem desenvolv
 **Quem libera cada ambiente** fica em [`.github/esteira.yml`](.github/esteira.yml): `todos` ou `devops`. Padrão:
 `dev` e `hml` todos, `main` só DevOps (empresa que libera só `dev` troca `hml` para `devops`). Em ambiente `devops`, o
 merge de qualquer outra pessoa é recusado pelo próprio GitHub (ruleset), mesmo clicando no botão. Depois de mudar o
-arquivo, um admin roda `python3 .github/scripts/aplicar-esteira.py`.
+arquivo, um admin roda `python3 .github/scripts/aplicar-esteira.py [dono/repositorio]`.
 
 **Exceção:** dono, sócio e diretoria (time `excecao`; em conta pessoal, o dono) podem passar por cima do fluxo. Não é
 bloqueado, é **auditado**: o workflow [`auditoria.yml`](.github/workflows/auditoria.yml) registra tudo o que entra em
