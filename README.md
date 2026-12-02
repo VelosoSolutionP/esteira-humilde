@@ -87,9 +87,26 @@ Cabeçalho em [`include/pe.h`](include/pe.h). Mesmo costume do ACBrLib:
 | PHP 7.4+ | [`wrappers/php/LibPE.php`](wrappers/php/LibPE.php) | extensão FFI | sim (Linux) |
 | Delphi / Lazarus | [`wrappers/pascal/ProibidoEntrada.pas`](wrappers/pascal/ProibidoEntrada.pas) | `external`, `cdecl` | não (sem compilador Pascal na CI) |
 
-Cada execução da CI deixa para baixar os artefatos `nativo-linux-x64`, `nativo-win-x64` e `nativo-osx-arm64`, com
-`pe`, `libpe`, `pe.h`, wrappers e licença. [`wrappers/repo-de-teste.sh`](wrappers/repo-de-teste.sh) monta o
-repositório de cenário que os testes usam.
+[`wrappers/repo-de-teste.sh`](wrappers/repo-de-teste.sh) monta o repositório de cenário que os testes usam.
+
+## Download
+
+Sempre a última versão (links fixos, servem para colocar em site):
+
+| Sistema | Pacote |
+|---|---|
+| Linux x86-64 (glibc 2.34+: Ubuntu 22.04+, Debian 12+, RHEL 9+) | https://github.com/VelosoSolutionP/esteira-humilde/releases/latest/download/proibido-entrada-linux-x64.tar.gz |
+| Windows 10+ x64 | https://github.com/VelosoSolutionP/esteira-humilde/releases/latest/download/proibido-entrada-win-x64.zip |
+| macOS Apple Silicon | https://github.com/VelosoSolutionP/esteira-humilde/releases/latest/download/proibido-entrada-osx-arm64.tar.gz |
+| Conferência (SHA-256) | https://github.com/VelosoSolutionP/esteira-humilde/releases/latest/download/SHA256SUMS.txt |
+
+Cada pacote traz `bin/pe`, `lib/libpe`, `include/pe.h`, os wrappers, a licença e um `LEIA-ME.txt`. Todas as versões:
+https://github.com/VelosoSolutionP/esteira-humilde/releases
+
+**Como sai uma versão:** a versão fica em `Directory.Build.props`. Quando ela chega na `main` pelo fluxo normal, um
+DevOps cria a tag (`git tag v0.2.0 origin/main && git push origin v0.2.0`). A CI compila os três sistemas, testa cada
+linguagem, confere se a tag bate com a versão e está na `main`, e publica a release com os pacotes e o `SHA256SUMS.txt`.
+O Linux é compilado no Ubuntu 24.04 e um check barra binário que exija CPU acima de x86-64-v2, para rodar em servidor antigo.
 
 ## Fases
 
@@ -147,7 +164,8 @@ Projetos: `Domain`, `Contratos` (o que o agente manda), `Varredura` (verificaç�
 docker compose up -d --build        # API 127.0.0.1:8130, web 127.0.0.1:3130
 ```
 
-`.env` (não versionar): `PE_DB_SENHA`, `PE_JWT_CHAVE`; opcional `PE_ENDERECO_PAINEL` (endereço que o agente usa).
+`.env` (não versionar): `PE_DB_SENHA`, `PE_JWT_CHAVE`, `PE_PASTA_REPOS`; opcional `PE_ENDERECO_PAINEL` (endereço que o agente usa).
+Postgres já existente: [`docker-compose.zest.yml`](docker-compose.zest.yml).
 
 ## Instalar um agente
 
