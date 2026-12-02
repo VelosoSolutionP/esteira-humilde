@@ -21,12 +21,17 @@ public sealed class HistoricoGit(string? pasta = null) : IHistorico
 
     string Git(params string[] args)
     {
+        if (pasta is not null && !Directory.Exists(pasta))
+            throw new ErroEsteira($"Pasta do repositório não encontrada: {pasta}");
         var psi = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         if (pasta is not null)
             psi.WorkingDirectory = pasta;
         foreach (var a in args)
             psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi) ?? throw new ErroEsteira("Não consegui executar o git.");
+        Process? p;
+        try { p = Process.Start(psi); }
+        catch (System.ComponentModel.Win32Exception) { throw new ErroEsteira("git não encontrado: instale o git e deixe no PATH."); }
+        using var _ = p ?? throw new ErroEsteira("Não consegui executar o git.");
         var saida = p.StandardOutput.ReadToEnd();
         var erro = p.StandardError.ReadToEnd();
         p.WaitForExit();

@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 using ProibidoEntrada.Esteira;
 
 // Códigos de saída: 0 aprovado, 1 barrado pela regra, 2 erro de uso ou de ambiente.
@@ -53,20 +52,7 @@ static void Relatar(ResultadoPromocao r, string formato)
 {
     if (formato == "json")
     {
-        using var s = Console.OpenStandardOutput();
-        using var w = new Utf8JsonWriter(s, new JsonWriterOptions { Indented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
-        w.WriteStartObject();
-        w.WriteBoolean("aprovado", r.Aprovado);
-        w.WriteString("veredito", r.Veredito.ToString());
-        w.WriteString("titulo", r.Titulo);
-        w.WriteString("mensagem", r.Mensagem);
-        if (r.Correcao is not null) w.WriteString("correcao", r.Correcao);
-        w.WriteStartArray("commits");
-        foreach (var c in r.Commits ?? []) w.WriteStringValue(c);
-        w.WriteEndArray();
-        w.WriteEndObject();
-        w.Flush();
-        Console.WriteLine();
+        Console.WriteLine(r.ParaJson());
         return;
     }
     if (r.Aprovado)

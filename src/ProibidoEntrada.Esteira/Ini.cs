@@ -38,6 +38,24 @@ public sealed class Ini
     public string? this[string secao, string chave] =>
         secoes.TryGetValue(secao, out var s) && s.TryGetValue(chave, out var v) && v.Length > 0 ? v : null;
 
+    public void Gravar(string secao, string chave, string valor) => Secao(secao)[chave] = valor;
+
+    public string ParaTexto()
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var (nome, chaves) in secoes)
+        {
+            if (chaves.Count == 0)
+                continue;
+            if (nome.Length > 0)
+                sb.Append('[').Append(nome).Append("]\n");
+            foreach (var (k, v) in chaves)
+                sb.Append(k).Append('=').Append(v).Append('\n');
+            sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
     Dictionary<string, string> Secao(string nome)
     {
         if (!secoes.TryGetValue(nome, out var s))

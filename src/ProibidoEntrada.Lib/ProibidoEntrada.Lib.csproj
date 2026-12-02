@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- libpe: biblioteca nativa dos componentes (libpe.so / libpe.dll / libpe.dylib), no costume ACBrLib.
+       Funções C com prefixo PE_, texto em UTF-8, resposta em buffer. Cabeçalho em include/pe.h. -->
+  <PropertyGroup>
+    <AssemblyName>libpe</AssemblyName>
+    <RootNamespace>ProibidoEntrada.Lib</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <StripSymbols>true</StripSymbols>
+    <OptimizationPreference>Size</OptimizationPreference>
+  </PropertyGroup>
+  <!-- Mesmo motivo do pe: compilador e runtime corrigidos (CVE-2026-111497). -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <RuntimeFrameworkVersion>10.0.14</RuntimeFrameworkVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.DotNet.ILCompiler" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ProibidoEntrada.Esteira\ProibidoEntrada.Esteira.csproj" />
+  </ItemGroup>
+</Project>
