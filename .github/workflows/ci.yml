@@ -107,7 +107,8 @@ jobs:
           wrappers/repo-de-teste.sh repo-teste
           # Caminho no formato do sistema (no Windows, C:\...), porque é a lib nativa que vai abrir.
           echo "PE_REPO=$(cd repo-teste && (pwd -W 2>/dev/null || pwd))" >> "$GITHUB_ENV"
-          lib=$(ls saida/lib/libpe.so saida/lib/libpe.dll saida/lib/libpe.dylib 2>/dev/null | head -1)
+          for lib in saida/lib/libpe.so saida/lib/libpe.dll saida/lib/libpe.dylib; do [ -f "$lib" ] && break; done
+          test -f "$lib"
           echo "PE_LIB=$(cd "$(dirname "$lib")" && (pwd -W 2>/dev/null || pwd))/$(basename "$lib")" >> "$GITHUB_ENV"
       - name: pe
         run: |
