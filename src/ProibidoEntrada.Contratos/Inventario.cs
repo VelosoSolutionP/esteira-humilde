@@ -141,4 +141,9 @@ public sealed record InfoRepoRemoto
     public bool? ExigeRevisao { get; init; }
     public bool? PermiteForcePush { get; init; }
     public DateTimeOffset? UltimoPush { get; init; }
+    /// <summary>
+    /// Linhas do registro da esteira (branch auditoria, auditoria/AAAA.jsonl), como estão lá: cada merge em
+    /// dev/hml/main com tarefa, dev, tempos e voltas. Só metadado de entrega, nenhum código-fonte.
+    /// </summary>
+    public List<string> Auditoria { get; init; } = [];
 }

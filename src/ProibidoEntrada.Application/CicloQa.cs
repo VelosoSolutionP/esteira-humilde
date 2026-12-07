@@ -13,7 +13,7 @@ public sealed record ResultadoExecucaoDto(StatusCaso StatusCaso, string Mensagem
 /// - Defeito só fecha com reteste CORRIGIDO em 3 de 3.
 /// - Só caso aprovado, sem Defeito aberto, entra na regressão.
 /// </summary>
-public sealed class CicloQa(IAppDb db, IUsuarioAtual usuario, TimeProvider relogio)
+public sealed class CicloQa(IAppDb db, IUsuarioAtual usuario, TimeProvider relogio, ServicoEntregas? entregas = null)
 {
     public const int ExecucoesTriagem = 3;
     public const int ExecucoesReteste = 3;
@@ -59,6 +59,12 @@ public sealed class CicloQa(IAppDb db, IUsuarioAtual usuario, TimeProvider relog
         };
         db.Execucoes.Add(exec);
         await db.SaveChangesAsync(ct);
+        // Reprovação do QA conta como volta da tarefa (código da história = número da tarefa na branch).
+        if (tipo == TipoExecucao.Normal && resultado == ResultadoExecucao.Falhou && entregas is not null)
+        {
+            var codigo = await db.Historias.Where(h => h.Id == caso.HistoriaId).Select(h => h.Codigo).FirstAsync(ct);
+            await entregas.DepoisDaReprovacao(codigo, ct);
+        }
         return r;
     }
 

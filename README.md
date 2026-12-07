@@ -183,7 +183,7 @@ O agente descobre na hora, depois a cada 6 horas ou quando alguém clica **Desco
 
 Antes de abrir PR, rode os testes .NET e, se mexeu na web, `npm run typecheck` dentro de `web/`.
 
-`dotnet run --project tests/ProibidoEntrada.Tests`: 48 testes (esteira contra repositórios git de verdade, diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
+`dotnet run --project tests/ProibidoEntrada.Tests`: 54 testes (entregas, voltas e DORA, esteira contra repositórios git de verdade, diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
 leitura de /proc e do docker inspect sem vazar segredo, convite de uso único, credencial do agente, políticas de branch do Azure DevOps, novos/resolvidos,
 auditoria, e as regras de QA e portão da primeira versão).
 
@@ -191,7 +191,7 @@ auditoria, e as regras de QA e portão da primeira versão).
 
 Ambientes: `dev` → `hml` → `main`. Só entra por PR com o check `esteira-ok` verde; ninguém faz force push nem apaga
 ambiente. O merge é sempre de uma pessoa. Criar branch é livre: quem desenvolve parte de qualquer ambiente
-(`feature/*` da `dev`, `hotfix/*` da `hml` ou da `main`).
+(`feat/<dev>/<tarefa>` da `dev`, `hotfix/<dev>/<tarefa>` da `hml` ou da `main`).
 
 **Quem libera cada ambiente** fica em [`.github/esteira.yml`](.github/esteira.yml): `todos` ou `devops`. Padrão:
 `dev` e `hml` todos, `main` só DevOps (empresa que libera só `dev` troca `hml` para `devops`). Em ambiente `devops`, o
@@ -215,6 +215,27 @@ barra, diz no PR o que é, quais commits e o comando para corrigir:
 | `dev → hml`, `hml → main` | a origem tem tudo o que já está no destino (senão: **histórico divergente**, traga o destino antes) |
 | `hotfix/*` → `hml`/`main` | criada a partir do destino e sem levar trabalho de ambiente de baixo ainda não promovido (senão: **pulando ambiente**) |
 | `main → hml`, `hml → dev` | retorno de hotfix, livre |
+| branch de tarefa → qualquer ambiente | nome `<tipo>/<dev>/<tarefa>` (ex.: `fix/fabiano.veloso/9999`); PR direto para `hml`/`main` só como `hotfix/...` |
+
+### Entregas: tempo de cada tarefa e quem precisa de ajuda
+
+A tarefa e o dev vêm do nome da branch. A cada merge, a auditoria grava também: tarefa, dev, quando o PR abriu, o
+primeiro commit, quantas vezes a esteira barrou o PR (commit com `esteira-ok` vermelha que precisou de outro commit) e
+quais tarefas **chegaram** no ambiente com aquele merge (pelo grafo do git, vale para promoção e hotfix). Com isso o
+painel mede cada tarefa: desenvolvimento (primeiro commit → PR), revisão e esteira (PR → `dev`), espera em `dev`
+(→ `hml`), homologação (`hml` → `main`) e o total, por tarefa e por dev, mais as quatro métricas DORA (frequência de
+deploy, lead time, taxa de falha = hotfixes ÷ deploys, tempo de restauração).
+
+**Voltas** (configuráveis em `voltas.contar`): reabriu (outro PR da mesma tarefa depois de já ter entrado), esteira
+barrou, hotfix em produção para a mesma tarefa, QA reprovou (caso de teste da história com o código da tarefa, contado
+no painel). Ao atingir `voltas.avisar_em` (padrão 2), o tech lead e o gestor (`lideranca` no `esteira.yml`) são
+avisados: issue `tarefa-precisa-ajuda` (uma por tarefa, com comentário a cada volta nova) e, se configurados nos
+secrets, Teams/Slack (`PE_AVISO_WEBHOOK`) e e-mail (`PE_SMTP_*`, `PE_AVISO_EMAILS`). O painel avisa pelos mesmos
+canais quando é a reprovação do QA que leva ao limite (`Avisos__Webhook`, `Avisos__Smtp__*`; e-mail vai para os
+usuários com papel Tech lead e Gestor).
+
+O agente traz o registro (`PE_GITHUB_TOKEN` com leitura de conteúdo) e o painel guarda cada linha uma vez. A página
+**Entregas** é vista por Dono, Tech lead, Gestor e Auditor; quem precisa de ajuda não fica exposto para todo o time.
 
 O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) executa os testes .NET, verifica tipos e build do
 Next.js e constrói as imagens da API, do agente e da web; o job `esteira-ok` resume tudo. Push em `dev`, `hml` ou `main`

@@ -6,7 +6,8 @@ public interface IDoTenant
     string TenantCnpj { get; set; }
 }
 
-public enum Papel { Dono, Qa, Dev, Auditor }
+/// <summary>TechLead e Gestor acompanham as entregas e recebem o aviso quando uma tarefa volta demais.</summary>
+public enum Papel { Dono, Qa, Dev, Auditor, TechLead, Gestor }
 
 /// <summary>Observação registra tudo e não barra; Barrar trava a entrada com achado crítico ou alto sem exceção válida.</summary>
 public enum ModoPortao { Observacao, Barrar }
@@ -275,3 +276,38 @@ public sealed class Risco : IDoTenant
     /// <summary>Não estava na descoberta anterior do mesmo agente.</summary>
     public bool Novo { get; set; }
 }
+
+// ---------- Entrega: cada merge em dev/hml/main, lido do registro da esteira ----------
+
+/// <summary>
+/// Uma linha do registro da esteira (branch auditoria). O agente traz as linhas; o painel guarda cada uma uma vez
+/// (pelo hash da própria linha) e calcula tempos, voltas e métricas DORA a partir delas.
+/// </summary>
+public sealed class EventoEntrega : IDoTenant
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public string TenantCnpj { get; set; } = "";
+    /// <summary>dono/repositorio no provedor.</summary>
+    public string Repositorio { get; set; } = "";
+    /// <summary>Hash que a esteira gravou na linha (encadeado com a anterior).</summary>
+    public string Hash { get; set; } = "";
+    public string Ambiente { get; set; } = "";
+    public string Commit { get; set; } = "";
+    public DateTimeOffset Quando { get; set; }
+    public int? Pr { get; set; }
+    public string? Titulo { get; set; }
+    public string? Autor { get; set; }
+    public string? Quem { get; set; }
+    public string? Origem { get; set; }
+    public string? Tarefa { get; set; }
+    public string? Dev { get; set; }
+    public string? Tipo { get; set; }
+    public DateTimeOffset? PrAbertoEm { get; set; }
+    public DateTimeOffset? PrimeiroCommitEm { get; set; }
+    public int EsteiraFalhas { get; set; }
+    public bool Excecao { get; set; }
+    /// <summary>Tarefas que chegaram no ambiente com este merge, separadas por vírgula.</summary>
+    public string Chegaram { get; set; } = "";
+    public DateTimeOffset RecebidoEm { get; set; }
+}
+
