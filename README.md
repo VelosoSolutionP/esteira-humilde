@@ -183,7 +183,7 @@ O agente descobre na hora, depois a cada 6 horas ou quando alguém clica **Desco
 
 Antes de abrir PR, rode os testes .NET e, se mexeu na web, `npm run typecheck` dentro de `web/`.
 
-`dotnet run --project tests/ProibidoEntrada.Tests`: 48 testes (esteira contra repositórios git de verdade, diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
+`dotnet run --project tests/ProibidoEntrada.Tests`: 67 testes (IA por tarefa, segurança consolidada, entregas, voltas e DORA, esteira contra repositórios git de verdade, diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
 leitura de /proc e do docker inspect sem vazar segredo, convite de uso único, credencial do agente, políticas de branch do Azure DevOps, novos/resolvidos,
 auditoria, e as regras de QA e portão da primeira versão).
 
@@ -191,7 +191,7 @@ auditoria, e as regras de QA e portão da primeira versão).
 
 Ambientes: `dev` → `hml` → `main`. Só entra por PR com o check `esteira-ok` verde; ninguém faz force push nem apaga
 ambiente. O merge é sempre de uma pessoa. Criar branch é livre: quem desenvolve parte de qualquer ambiente
-(`feature/*` da `dev`, `hotfix/*` da `hml` ou da `main`).
+(`feat/<dev>/<tarefa>` da `dev`, `hotfix/<dev>/<tarefa>` da `hml` ou da `main`).
 
 **Quem libera cada ambiente** fica em [`.github/esteira.yml`](.github/esteira.yml): `todos` ou `devops`. Padrão:
 `dev` e `hml` todos, `main` só DevOps (empresa que libera só `dev` troca `hml` para `devops`). Em ambiente `devops`, o
@@ -215,6 +215,68 @@ barra, diz no PR o que é, quais commits e o comando para corrigir:
 | `dev → hml`, `hml → main` | a origem tem tudo o que já está no destino (senão: **histórico divergente**, traga o destino antes) |
 | `hotfix/*` → `hml`/`main` | criada a partir do destino e sem levar trabalho de ambiente de baixo ainda não promovido (senão: **pulando ambiente**) |
 | `main → hml`, `hml → dev` | retorno de hotfix, livre |
+| branch de tarefa → qualquer ambiente | nome `<tipo>/<dev>/<tarefa>` (ex.: `fix/fabiano.veloso/9999`); PR direto para `hml`/`main` só como `hotfix/...` |
+
+### IA: custo e tempo por tarefa, jeito de pedir e o que fazer
+
+A página **IA** do painel responde, sem trocar de ferramenta, se a IA que o time já usa está rendendo:
+
+- **Custo e tempo por tarefa** (a tarefa vem do nome da branch, `tipo/dev/tarefa`), por dev e por modelo. O custo é o
+  equivalente de API, calculado no painel pelos tokens e pela tabela de preços (`Ia:Precos`, conferir em
+  https://claude.com/pricing). Cruza com as **Entregas**: tarefa que voltou e gastou muita IA aparece em destaque.
+- **Jeito de pedir** (nota 0 a 100): pedido curto demais, pedido sem contexto (sem arquivo, erro ou critério),
+  correção ("não era isso", "desfaz") e interrupção pesam contra. A nota é calculada **na máquina do dev**: o texto dos
+  prompts e o código nunca saem de lá; vão só as contagens.
+- **Governança**: o agente lista, em cada repositório do GitHub, o que orienta a IA (CLAUDE.md, AGENTS.md,
+  `.github/copilot-instructions.md`, `.cursor/rules`, `.claude/skills`, `.claude/agents`, `.claude/commands`,
+  `.claude/settings.json`, `.mcp.json`). Só o nome dos arquivos.
+- **O que fazer**: recomendações com o porquê em números: criar arquivo de instruções, transformar tarefa repetida em
+  skill, ganchos que rodam teste, treino de prompt, modo plano e subagentes, cache, modelo certo para cada tarefa,
+  comparar com o plano contratado (`Ia:Cobranca` = `api` ou `assinatura`, `Ia:PlanoMensalUsdPorDev`) e, quando há muita
+  coisa de prioridade alta ao mesmo tempo, assessoria.
+
+Para medir, Dono, tech lead ou gestor gera uma **chave por dev** na própria página e o dev instala o
+[`instalador/ia/pe-ia.py`](instalador/ia/pe-ia.py) (só Python, sem dependência):
+
+```bash
+mkdir -p ~/.config/pe-ia ~/.pe-ia && cp instalador/ia/pe-ia.py ~/.pe-ia/
+printf 'PE_PAINEL=https://painel.suaempresa.com.br\nPE_IA_CHAVE=<chave>\n' > ~/.config/pe-ia/config && chmod 600 ~/.config/pe-ia/config
+python3 ~/.pe-ia/pe-ia.py ver --transcript ~/.claude/projects/<projeto>/<sessao>.jsonl   # confere o que seria enviado
+python3 ~/.pe-ia/pe-ia.py importar                                                     # sessões dos últimos 30 dias
+```
+
+Claude Code: gancho `SessionEnd` em `~/.claude/settings.json` chamando `python3 ~/.pe-ia/pe-ia.py claude-code`.
+Copilot, Cursor e ChatGPT não deixam o histórico na máquina do mesmo jeito: registre ao fim da tarefa com
+`pe-ia.py registrar --ferramenta copilot --minutos 40 [--custo 0.50]`.
+
+### Segurança num lugar só
+
+A página **Segurança** do painel junta o que hoje está espalhado: pior nota e riscos abertos de todos os servidores
+(última descoberta de cada agente), **o que fazer primeiro** (os 15 riscos mais graves, com como corrigir e por que
+importa, do catálogo), as quatro categorias (invasão, queda, vazamento, perda de dados), o código (segredos, arquivos
+sensíveis, dado pessoal em log, dependências vulneráveis e repositórios sem verificação), as exceções aprovadas
+(ativas, vencendo em 7 dias, vencidas), quem passou por cima da esteira nos últimos 90 dias e, para Dono e Auditor, a
+integridade da cadeia de hash da auditoria do painel.
+
+### Entregas: tempo de cada tarefa e quem precisa de ajuda
+
+A tarefa e o dev vêm do nome da branch. A cada merge, a auditoria grava também: tarefa, dev, quando o PR abriu, o
+primeiro commit, quantas vezes a esteira barrou o PR (commit com `esteira-ok` vermelha que precisou de outro commit) e
+quais tarefas **chegaram** no ambiente com aquele merge (pelo grafo do git, vale para promoção e hotfix). Com isso o
+painel mede cada tarefa: desenvolvimento (primeiro commit → PR), revisão e esteira (PR → `dev`), espera em `dev`
+(→ `hml`), homologação (`hml` → `main`) e o total, por tarefa e por dev, mais as quatro métricas DORA (frequência de
+deploy, lead time, taxa de falha = hotfixes ÷ deploys, tempo de restauração).
+
+**Voltas** (configuráveis em `voltas.contar`): reabriu (outro PR da mesma tarefa depois de já ter entrado), esteira
+barrou, hotfix em produção para a mesma tarefa, QA reprovou (caso de teste da história com o código da tarefa, contado
+no painel). Ao atingir `voltas.avisar_em` (padrão 2), o tech lead e o gestor (`lideranca` no `esteira.yml`) são
+avisados: issue `tarefa-precisa-ajuda` (uma por tarefa, com comentário a cada volta nova) e, se configurados nos
+secrets, Teams/Slack (`PE_AVISO_WEBHOOK`) e e-mail (`PE_SMTP_*`, `PE_AVISO_EMAILS`). O painel avisa pelos mesmos
+canais quando é a reprovação do QA que leva ao limite (`Avisos__Webhook`, `Avisos__Smtp__*`; e-mail vai para os
+usuários com papel Tech lead e Gestor).
+
+O agente traz o registro (`PE_GITHUB_TOKEN` com leitura de conteúdo) e o painel guarda cada linha uma vez. A página
+**Entregas** é vista por Dono, Tech lead, Gestor e Auditor; quem precisa de ajuda não fica exposto para todo o time.
 
 O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) executa os testes .NET, verifica tipos e build do
 Next.js e constrói as imagens da API, do agente e da web; o job `esteira-ok` resume tudo. Push em `dev`, `hml` ou `main`

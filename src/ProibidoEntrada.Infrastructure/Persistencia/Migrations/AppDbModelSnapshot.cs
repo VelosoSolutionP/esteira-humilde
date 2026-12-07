@@ -209,6 +209,55 @@ namespace ProibidoEntrada.Infrastructure.Persistencia.Migrations
                     b.ToTable("casos", "proibido_entrada");
                 });
 
+            modelBuilder.Entity("ProibidoEntrada.Domain.ChaveIa", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CriadaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("criada_em");
+
+                    b.Property<Guid>("CriadaPor")
+                        .HasColumnType("uuid")
+                        .HasColumnName("criada_por");
+
+                    b.Property<string>("Dev")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("dev");
+
+                    b.Property<bool>("Revogada")
+                        .HasColumnType("boolean")
+                        .HasColumnName("revogada");
+
+                    b.Property<string>("SegredoHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("segredo_hash");
+
+                    b.Property<string>("TenantCnpj")
+                        .IsRequired()
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)")
+                        .HasColumnName("tenant_cnpj");
+
+                    b.Property<DateTimeOffset?>("UsadaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("usada_em");
+
+                    b.HasKey("Id")
+                        .HasName("pk_chaves_ia");
+
+                    b.HasIndex("TenantCnpj", "Dev")
+                        .HasDatabaseName("ix_chaves_ia_tenant_cnpj_dev");
+
+                    b.ToTable("chaves_ia", "proibido_entrada");
+                });
+
             modelBuilder.Entity("ProibidoEntrada.Domain.Defeito", b =>
                 {
                     b.Property<Guid>("Id")
@@ -394,6 +443,127 @@ namespace ProibidoEntrada.Infrastructure.Persistencia.Migrations
                         .HasName("pk_empresas");
 
                     b.ToTable("empresas", "proibido_entrada");
+                });
+
+            modelBuilder.Entity("ProibidoEntrada.Domain.EventoEntrega", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Ambiente")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("ambiente");
+
+                    b.Property<string>("Autor")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("autor");
+
+                    b.Property<string>("Chegaram")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("chegaram");
+
+                    b.Property<string>("Commit")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("commit");
+
+                    b.Property<string>("Dev")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("dev");
+
+                    b.Property<int>("EsteiraFalhas")
+                        .HasColumnType("integer")
+                        .HasColumnName("esteira_falhas");
+
+                    b.Property<bool>("Excecao")
+                        .HasColumnType("boolean")
+                        .HasColumnName("excecao");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash");
+
+                    b.Property<string>("Origem")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("origem");
+
+                    b.Property<int?>("Pr")
+                        .HasColumnType("integer")
+                        .HasColumnName("pr");
+
+                    b.Property<DateTimeOffset?>("PrAbertoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pr_aberto_em");
+
+                    b.Property<DateTimeOffset?>("PrimeiroCommitEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("primeiro_commit_em");
+
+                    b.Property<DateTimeOffset>("Quando")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("quando");
+
+                    b.Property<string>("Quem")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("quem");
+
+                    b.Property<DateTimeOffset>("RecebidoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recebido_em");
+
+                    b.Property<string>("Repositorio")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("repositorio");
+
+                    b.Property<string>("Tarefa")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("tarefa");
+
+                    b.Property<string>("TenantCnpj")
+                        .IsRequired()
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)")
+                        .HasColumnName("tenant_cnpj");
+
+                    b.Property<string>("Tipo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo");
+
+                    b.Property<string>("Titulo")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("titulo");
+
+                    b.HasKey("Id")
+                        .HasName("pk_eventos_entrega");
+
+                    b.HasIndex("TenantCnpj", "Quando")
+                        .HasDatabaseName("ix_eventos_entrega_tenant_cnpj_quando");
+
+                    b.HasIndex("TenantCnpj", "Repositorio", "Hash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_eventos_entrega_tenant_cnpj_repositorio_hash");
+
+                    b.HasIndex("TenantCnpj", "Repositorio", "Tarefa")
+                        .HasDatabaseName("ix_eventos_entrega_tenant_cnpj_repositorio_tarefa");
+
+                    b.ToTable("eventos_entrega", "proibido_entrada");
                 });
 
             modelBuilder.Entity("ProibidoEntrada.Domain.Excecao", b =>
@@ -812,6 +982,166 @@ namespace ProibidoEntrada.Infrastructure.Persistencia.Migrations
                     b.ToTable("riscos", "proibido_entrada");
                 });
 
+            modelBuilder.Entity("ProibidoEntrada.Domain.SessaoIa", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Branch")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("branch");
+
+                    b.Property<Guid>("ChaveId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("chave_id");
+
+                    b.Property<int>("Compactacoes")
+                        .HasColumnType("integer")
+                        .HasColumnName("compactacoes");
+
+                    b.Property<int>("Correcoes")
+                        .HasColumnType("integer")
+                        .HasColumnName("correcoes");
+
+                    b.Property<decimal>("CustoUsd")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("numeric(12,4)")
+                        .HasColumnName("custo_usd");
+
+                    b.Property<string>("Dev")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("dev");
+
+                    b.Property<string>("Ferramenta")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("ferramenta");
+
+                    b.Property<DateTimeOffset>("Fim")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fim");
+
+                    b.Property<DateTimeOffset>("Inicio")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("inicio");
+
+                    b.Property<int>("Interrupcoes")
+                        .HasColumnType("integer")
+                        .HasColumnName("interrupcoes");
+
+                    b.Property<double>("MinutosAtivos")
+                        .HasColumnType("double precision")
+                        .HasColumnName("minutos_ativos");
+
+                    b.Property<string>("Modelo")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("modelo");
+
+                    b.Property<string>("Modelos")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("modelos");
+
+                    b.Property<int>("NotaPrompt")
+                        .HasColumnType("integer")
+                        .HasColumnName("nota_prompt");
+
+                    b.Property<int>("Prompts")
+                        .HasColumnType("integer")
+                        .HasColumnName("prompts");
+
+                    b.Property<int>("PromptsCurtos")
+                        .HasColumnType("integer")
+                        .HasColumnName("prompts_curtos");
+
+                    b.Property<int>("PromptsSemContexto")
+                        .HasColumnType("integer")
+                        .HasColumnName("prompts_sem_contexto");
+
+                    b.Property<DateTimeOffset>("RecebidaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recebida_em");
+
+                    b.Property<string>("Repositorio")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("repositorio");
+
+                    b.Property<string>("SessaoId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("sessao_id");
+
+                    b.Property<int>("Skills")
+                        .HasColumnType("integer")
+                        .HasColumnName("skills");
+
+                    b.Property<int>("Subagentes")
+                        .HasColumnType("integer")
+                        .HasColumnName("subagentes");
+
+                    b.Property<string>("Tarefa")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("tarefa");
+
+                    b.Property<string>("TenantCnpj")
+                        .IsRequired()
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)")
+                        .HasColumnName("tenant_cnpj");
+
+                    b.Property<long>("TokensCacheEscrita")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tokens_cache_escrita");
+
+                    b.Property<long>("TokensCacheLeitura")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tokens_cache_leitura");
+
+                    b.Property<long>("TokensEntrada")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tokens_entrada");
+
+                    b.Property<long>("TokensSaida")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tokens_saida");
+
+                    b.Property<int>("UsosDeFerramenta")
+                        .HasColumnType("integer")
+                        .HasColumnName("usos_de_ferramenta");
+
+                    b.Property<bool>("UsouPlano")
+                        .HasColumnType("boolean")
+                        .HasColumnName("usou_plano");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sessoes_ia");
+
+                    b.HasIndex("ChaveId")
+                        .HasDatabaseName("ix_sessoes_ia_chave_id");
+
+                    b.HasIndex("TenantCnpj", "Fim")
+                        .HasDatabaseName("ix_sessoes_ia_tenant_cnpj_fim");
+
+                    b.HasIndex("TenantCnpj", "Repositorio", "Tarefa")
+                        .HasDatabaseName("ix_sessoes_ia_tenant_cnpj_repositorio_tarefa");
+
+                    b.HasIndex("TenantCnpj", "ChaveId", "Ferramenta", "SessaoId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sessoes_ia_tenant_cnpj_chave_id_ferramenta_sessao_id");
+
+                    b.ToTable("sessoes_ia", "proibido_entrada");
+                });
+
             modelBuilder.Entity("ProibidoEntrada.Domain.Usuario", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1042,6 +1372,16 @@ namespace ProibidoEntrada.Infrastructure.Persistencia.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_riscos_descobertas_descoberta_id");
+                });
+
+            modelBuilder.Entity("ProibidoEntrada.Domain.SessaoIa", b =>
+                {
+                    b.HasOne("ProibidoEntrada.Domain.ChaveIa", null)
+                        .WithMany()
+                        .HasForeignKey("ChaveId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sessoes_ia_chaves_ia_chave_id");
                 });
 
             modelBuilder.Entity("ProibidoEntrada.Domain.Verificacao", b =>

@@ -22,7 +22,17 @@ jobs:
       pull-requests: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0   # o grafo do git diz quais tarefas chegaram no ambiente
       - run: python3 -c "import yaml" 2>/dev/null || sudo apt-get install -y -q python3-yaml
       - run: python3 .github/scripts/auditar.py
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Opcionais: aviso ao tech lead/gestor por Teams/Slack e e-mail (sem secret, só a issue).
+          PE_AVISO_WEBHOOK: ${{ secrets.PE_AVISO_WEBHOOK }}
+          PE_SMTP_HOST: ${{ secrets.PE_SMTP_HOST }}
+          PE_SMTP_PORTA: ${{ secrets.PE_SMTP_PORTA }}
+          PE_SMTP_USUARIO: ${{ secrets.PE_SMTP_USUARIO }}
+          PE_SMTP_SENHA: ${{ secrets.PE_SMTP_SENHA }}
+          PE_SMTP_DE: ${{ secrets.PE_SMTP_DE }}
+          PE_AVISO_EMAILS: ${{ secrets.PE_AVISO_EMAILS }}

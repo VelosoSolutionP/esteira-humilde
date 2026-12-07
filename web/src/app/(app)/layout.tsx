@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
-import { FolderGit2, Gauge, KeyRound, LogOut, ScrollText, Server, Users } from "lucide-react";
+import { Bot, FolderGit2, Gauge, KeyRound, LogOut, Rocket, ScrollText, Server, Shield, Users } from "lucide-react";
 import { cx, useDados } from "@/components/ui";
 import { Marca } from "@/components/marca";
 
@@ -14,14 +14,17 @@ export const useEu = () => useContext(EuContexto);
 
 const MENU = [
   { href: "/", rotulo: "Painel", icone: Gauge },
+  { href: "/seguranca", rotulo: "Segurança", icone: Shield },
   { href: "/agentes", rotulo: "Agentes e diagnóstico", icone: Server },
   { href: "/projetos", rotulo: "Repositórios e portão", icone: FolderGit2 },
+  { href: "/entregas", rotulo: "Entregas", icone: Rocket, papeis: ["Dono", "TechLead", "Gestor", "Auditor"] },
+  { href: "/ia", rotulo: "IA", icone: Bot, papeis: ["Dono", "TechLead", "Gestor", "Auditor"] },
   { href: "/auditoria", rotulo: "Auditoria", icone: ScrollText, papeis: ["Dono", "Auditor"] },
   { href: "/usuarios", rotulo: "Equipe", icone: Users, papeis: ["Dono"] },
   { href: "/conta", rotulo: "Minha senha", icone: KeyRound },
 ];
 
-const PAPEL: Record<string, string> = { Dono: "Dono", Qa: "QA", Dev: "Desenvolvimento", Auditor: "Auditor" };
+const PAPEL: Record<string, string> = { Dono: "Dono", Qa: "QA", Dev: "Desenvolvimento", Auditor: "Auditor", TechLead: "Tech lead", Gestor: "Gestor" };
 
 export default function Shell({ children }: { children: ReactNode }) {
   const { dados: eu } = useDados<Eu>("eu");

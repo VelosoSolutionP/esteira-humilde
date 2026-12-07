@@ -18,3 +18,28 @@ times:
 # Logins do DevOps, para a auditoria saber se um merge foi pelo fluxo.
 devops:
   - VelosoSolutionP
+
+# Tarefa = nome da branch: <tipo>/<dev>/<tarefa>, ex.: fix/fabiano.veloso/9999
+# Com exigir: true, PR para um ambiente com branch fora do padrão é barrado pela esteira.
+# Hotfix (PR direto para hml ou main) precisa ser do tipo hotfix.
+tarefas:
+  tipos: [feat, fix, hotfix, chore, refactor, perf, docs, test]
+  exigir: true
+
+# Quando a mesma tarefa volta N vezes, o tech lead e o gestor são avisados: o dev precisa de ajuda.
+# O que conta como volta (tire da lista o que a empresa não quer contar):
+#   reabriu        = a tarefa já tinha entrado e precisou de outro PR com o mesmo número
+#   esteira_barrou = a esteira ficou vermelha e o dev teve de mandar outro commit para corrigir
+#   hotfix         = depois de chegar em produção, precisou de hotfix com o mesmo número
+#   qa_reprovou    = o QA reprovou um caso da história com o código da tarefa (contado no painel)
+voltas:
+  avisar_em: 2
+  contar: [reabriu, esteira_barrou, hotfix, qa_reprovou]
+
+# Quem recebe o aviso (logins do GitHub: são marcados na issue).
+# E-mail e Teams/Slack são opcionais, pelos secrets do repositório:
+#   PE_AVISO_WEBHOOK   URL do webhook do canal (Teams ou Slack)
+#   PE_SMTP_HOST, PE_SMTP_PORTA, PE_SMTP_USUARIO, PE_SMTP_SENHA, PE_SMTP_DE, PE_AVISO_EMAILS
+lideranca:
+  techlead: [VelosoSolutionP]
+  gestor: [VelosoSolutionP]

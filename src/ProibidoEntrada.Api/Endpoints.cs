@@ -365,6 +365,29 @@ public static class EndpointsPainel
             });
         });
 
+        g.MapGet("/seguranca", async (ServicoSeguranca s, CancellationToken ct) => Results.Ok(await s.Resumo(ct)));
+
+        // Tempo de cada tarefa em dev/hml/prod, voltas e DORA. Quem precisa de ajuda não fica exposto para todo o time.
+        g.MapGet("/entregas", async (string? repositorio, int? dias, IUsuarioAtual u, ServicoEntregas s, CancellationToken ct) =>
+        {
+            Validar.Papel(u, Papel.TechLead, Papel.Gestor, Papel.Auditor);
+            return Results.Ok(await s.Resumo(string.IsNullOrWhiteSpace(repositorio) ? null : repositorio, dias ?? 90, ct));
+        });
+
+        // IA: custo e tempo por tarefa, jeito de pedir, governança e o que fazer. Mesmo público das entregas.
+        g.MapGet("/ia", async (int? dias, IUsuarioAtual u, ServicoIa s, CancellationToken ct) =>
+        {
+            Validar.Papel(u, Papel.TechLead, Papel.Gestor, Papel.Auditor);
+            return Results.Ok(await s.Resumo(dias ?? 30, ct));
+        });
+        g.MapGet("/ia/chaves", async (ServicoIa s, CancellationToken ct) => Results.Ok(await s.Chaves(ct)));
+        g.MapPost("/ia/chaves", async (NovaChaveIaReq r, ServicoIa s, CancellationToken ct) => Results.Ok(await s.CriarChave(r.Dev ?? "", ct)));
+        g.MapDelete("/ia/chaves/{id:guid}", async (Guid id, ServicoIa s, CancellationToken ct) =>
+        {
+            await s.Revogar(id, ct);
+            return Results.NoContent();
+        });
+
         g.MapGet("/auditoria", async (IUsuarioAtual u, AppDb db, CancellationToken ct) =>
         {
             Validar.Papel(u, Papel.Auditor);
@@ -388,3 +411,5 @@ public static class EndpointsPainel
         });
     }
 }
+
+public sealed record NovaChaveIaReq(string? Dev);

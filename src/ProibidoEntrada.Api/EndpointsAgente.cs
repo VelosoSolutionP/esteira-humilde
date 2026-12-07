@@ -45,6 +45,34 @@ public sealed class EsquemaAgente(
     }
 }
 
+/// <summary>
+/// Chave da máquina do dev: "Authorization: ChaveIa {id}.{segredo}". Só manda sessão de IA; não abre tela nenhuma.
+/// </summary>
+public sealed class EsquemaChaveIa(
+    IOptionsMonitor<AuthenticationSchemeOptions> o, ILoggerFactory l, UrlEncoder e, ServicoIa ia)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(o, l, e)
+{
+    public const string Nome = "ChaveIa";
+    public const string Politica = "chave-ia";
+
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var cab = Request.Headers.Authorization.ToString();
+        if (!cab.StartsWith(Nome + " ", StringComparison.Ordinal))
+            return AuthenticateResult.NoResult();
+        var valor = cab[(Nome.Length + 1)..].Trim();
+        var ponto = valor.IndexOf('.');
+        if (ponto <= 0 || !Guid.TryParse(valor[..ponto], out var id) || valor.Length > 200)
+            return AuthenticateResult.Fail("credencial malformada");
+        var c = await ia.Autenticar(id, valor[(ponto + 1)..], Context.RequestAborted);
+        if (c is null)
+            return AuthenticateResult.Fail("credencial inválida");
+        var identidade = new ClaimsIdentity(
+            [new Claim("sub", c.Id.ToString()), new Claim(Claims.Tenant, c.TenantCnpj), new Claim("tipo", "chave-ia")], Nome);
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identidade), Nome));
+    }
+}
+
 public static class EndpointsAgente
 {
     public const int IntervaloBatidaSegundos = 30;
@@ -80,6 +108,13 @@ public static class EndpointsAgente
             var d = await s.ReceberInventario(u.Id!.Value, inv, ct);
             return Results.Ok(new { d.Id, d.Nota, d.Criticos, d.Altos, d.Medios, d.Baixos, d.Novos, d.Resolvidos });
         }).WithMetadata(new RequestSizeLimitAttribute(16 * 1024 * 1024));
+
+        // Resumo de uma sessão de IA, mandado pela máquina do dev no fim da sessão. Só números.
+        app.MapPost("/api/ia/v1/sessoes", async (SessaoRecebida s, IUsuarioAtual u, ServicoIa ia, CancellationToken ct) =>
+        {
+            var x = await ia.Receber(u.Id!.Value, s, ct);
+            return Results.Ok(new { x.Id, x.Tarefa, x.CustoUsd, x.NotaPrompt });
+        }).RequireAuthorization(EsquemaChaveIa.Politica).WithMetadata(new RequestSizeLimitAttribute(64 * 1024));
     }
 
     /// <summary>Telas do painel: instalar, listar, pedir descoberta, ver diagnóstico.</summary>
