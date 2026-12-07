@@ -110,6 +110,7 @@ public sealed class ColetorGit(OpcoesAgente o, IHttpClientFactory fabrica)
                 var branch = r.TryGetProperty("default_branch", out var b) ? b.GetString() : null;
                 var arquivado = r.GetProperty("archived").GetBoolean();
                 var (protegida, revisao, force) = arquivado || branch is null ? (null, null, null) : await ProtecaoGithub(http, nome, branch, ct);
+                var auditoria = arquivado ? [] : await AuditoriaGithub(http, nome, ct);
                 repos.Add(new InfoRepoRemoto
                 {
                     Nome = nome,
@@ -120,10 +121,38 @@ public sealed class ColetorGit(OpcoesAgente o, IHttpClientFactory fabrica)
                     ExigeRevisao = revisao,
                     PermiteForcePush = force,
                     UltimoPush = r.TryGetProperty("pushed_at", out var pu) && pu.ValueKind == JsonValueKind.String ? pu.GetDateTimeOffset() : null,
+                    Auditoria = auditoria,
                 });
             }
         }
         return new InfoContaGit { Provedor = "GitHub", Conta = eu.GetProperty("login").GetString() ?? "", Conectou = true, Repos = repos };
+    }
+
+    const int MaxLinhasAuditoria = 5000;
+
+    /// <summary>
+    /// Registro da esteira na branch auditoria (os dois últimos anos). Repositório sem a esteira dá 404: lista vazia.
+    /// </summary>
+    static async Task<List<string>> AuditoriaGithub(HttpClient http, string repo, CancellationToken ct)
+    {
+        using var lista = await http.GetAsync($"repos/{repo}/contents/auditoria?ref=auditoria", ct);
+        if (!lista.IsSuccessStatusCode)
+            return [];
+        var arquivos = (await lista.Content.ReadFromJsonAsync<JsonElement>(ct)).EnumerateArray()
+            .Select(a => a.GetProperty("path").GetString()!)
+            .Where(p => p.EndsWith(".jsonl", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal).TakeLast(2);
+        var linhas = new List<string>();
+        foreach (var caminho in arquivos)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"repos/{repo}/contents/{caminho}?ref=auditoria");
+            req.Headers.Accept.Clear();
+            req.Headers.Accept.ParseAdd("application/vnd.github.raw+json");
+            using var r = await http.SendAsync(req, ct);
+            if (r.IsSuccessStatusCode)
+                linhas.AddRange((await r.Content.ReadAsStringAsync(ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+        return linhas.Count > MaxLinhasAuditoria ? linhas[^MaxLinhasAuditoria..] : linhas;
     }
 
     /// <summary>

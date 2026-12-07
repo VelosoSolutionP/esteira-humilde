@@ -32,6 +32,7 @@ public sealed class AppDb(DbContextOptions<AppDb> options, IUsuarioAtual usuario
     public DbSet<Matricula> Matriculas => Set<Matricula>();
     public DbSet<Descoberta> Descobertas => Set<Descoberta>();
     public DbSet<Risco> Riscos => Set<Risco>();
+    public DbSet<EventoEntrega> EventosEntrega => Set<EventoEntrega>();
 
     /// <summary>Lido a cada consulta pelo filtro global: cada empresa só enxerga o que é dela.</summary>
     public string? TenantAtual => usuario.Cnpj;
@@ -135,6 +136,24 @@ public sealed class AppDb(DbContextOptions<AppDb> options, IUsuarioAtual usuario
             e.Property(x => x.Severidade).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Ativo).HasMaxLength(300);
             e.Property(x => x.ImpressaoDigital).HasMaxLength(64);
+        });
+        b.Entity<EventoEntrega>(e =>
+        {
+            e.HasIndex(x => new { x.TenantCnpj, x.Repositorio, x.Hash }).IsUnique();
+            e.HasIndex(x => new { x.TenantCnpj, x.Repositorio, x.Tarefa });
+            e.HasIndex(x => new { x.TenantCnpj, x.Quando });
+            e.Property(x => x.Repositorio).HasMaxLength(200);
+            e.Property(x => x.Hash).HasMaxLength(64);
+            e.Property(x => x.Ambiente).HasMaxLength(60);
+            e.Property(x => x.Commit).HasMaxLength(64);
+            e.Property(x => x.Titulo).HasMaxLength(300);
+            e.Property(x => x.Autor).HasMaxLength(100);
+            e.Property(x => x.Quem).HasMaxLength(100);
+            e.Property(x => x.Origem).HasMaxLength(200);
+            e.Property(x => x.Tarefa).HasMaxLength(60);
+            e.Property(x => x.Dev).HasMaxLength(100);
+            e.Property(x => x.Tipo).HasMaxLength(20);
+            e.Property(x => x.Chegaram).HasMaxLength(4000);
         });
         b.Entity<RegistroAuditoria>(e =>
         {
@@ -296,7 +315,7 @@ public sealed class AppDb(DbContextOptions<AppDb> options, IUsuarioAtual usuario
     /// Risco é derivado: sai do inventário pelas regras do catálogo. O inventário entra na auditoria pelo hash,
     /// e com ele dá para refazer o diagnóstico. Auditar cada risco só encheria a tabela.
     /// </summary>
-    static readonly HashSet<Type> NaoAuditados = [typeof(Risco)];
+    static readonly HashSet<Type> NaoAuditados = [typeof(Risco), typeof(EventoEntrega)];
 
     List<Mudanca> ColetarMudancas()
     {
