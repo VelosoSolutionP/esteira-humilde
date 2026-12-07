@@ -20,6 +20,7 @@ public interface IAppDb
     DbSet<Matricula> Matriculas { get; }
     DbSet<Descoberta> Descobertas { get; }
     DbSet<Risco> Riscos { get; }
+    DbSet<EventoEntrega> EventosEntrega { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }
 

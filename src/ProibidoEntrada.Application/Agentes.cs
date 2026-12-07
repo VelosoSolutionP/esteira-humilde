@@ -10,7 +10,7 @@ namespace ProibidoEntrada.Application;
 public sealed record MatriculaCriada(Guid Id, string Token, DateTimeOffset ExpiraEm);
 
 /// <summary>Instalação do agente (convite de uso único) e recebimento do que ele descobre.</summary>
-public sealed class ServicoAgentes(IAppDb db, IUsuarioAtual usuario, ITrava trava, TimeProvider relogio)
+public sealed class ServicoAgentes(IAppDb db, IUsuarioAtual usuario, ITrava trava, TimeProvider relogio, ServicoEntregas? entregas = null)
 {
     public const string PrefixoMatricula = "pe_mat_";
     public const string PrefixoSegredo = "pe_ag_";
@@ -96,7 +96,8 @@ public sealed class ServicoAgentes(IAppDb db, IUsuarioAtual usuario, ITrava trav
     {
         if (inv.Formato != 1)
             throw new RegraVioladaException($"Formato de inventário {inv.Formato} desconhecido. Atualize o painel.");
-        if (inv.Containers.Count > 2000 || inv.Repositorios.Count > 500 || inv.Repositorios.Sum(r => r.Achados.Count) > 50_000)
+        if (inv.Containers.Count > 2000 || inv.Repositorios.Count > 500 || inv.Repositorios.Sum(r => r.Achados.Count) > 50_000
+            || inv.ContasGit.Sum(c => c.Repos.Sum(r => r.Auditoria.Count)) > ServicoEntregas.MaxLinhasPorInventario)
             throw new RegraVioladaException("Inventário grande demais.");
 
         var agente = await db.Agentes.FirstOrDefaultAsync(a => a.Id == agenteId, ct)
@@ -113,7 +114,12 @@ public sealed class ServicoAgentes(IAppDb db, IUsuarioAtual usuario, ITrava trav
             ? null
             : (await db.Riscos.Where(r => r.DescobertaId == anterior).Select(r => r.ImpressaoDigital).ToListAsync(ct)).ToHashSet();
 
-        var json = JsonSerializer.Serialize(inv, Json);
+        // O registro da esteira vai para EventosEntrega (cada linha uma vez); repetir em toda descoberta só enche o banco.
+        var guardado = inv with
+        {
+            ContasGit = inv.ContasGit.Select(c => c with { Repos = c.Repos.Select(r => r with { Auditoria = [] }).ToList() }).ToList(),
+        };
+        var json = JsonSerializer.Serialize(guardado, Json);
         var d = new Descoberta
         {
             AgenteId = agenteId,
@@ -152,6 +158,9 @@ public sealed class ServicoAgentes(IAppDb db, IUsuarioAtual usuario, ITrava trav
         d.Resolvidos = antes is null ? 0 : antes.Except(d.Riscos.Select(r => r.ImpressaoDigital)).Count();
 
         db.Descobertas.Add(d);
+        if (entregas is not null)
+            await entregas.Importar(inv.ContasGit.Where(c => c.Conectou)
+                .SelectMany(c => c.Repos.Select(r => (r.Nome, (IReadOnlyList<string>)r.Auditoria))), ct);
         agente.UltimaDescoberta = agora;
         agente.DescobrirAgora = false;
         if (!string.IsNullOrEmpty(inv.VersaoAgente) && agente.Versao != inv.VersaoAgente)

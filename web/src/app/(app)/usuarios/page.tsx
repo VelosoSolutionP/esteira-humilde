@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { Aviso, Botao, Campo, Cartao, Escolha, Tabela, Titulo, dataHora, useAcao, useDados } from "@/components/ui";
 
 type Usuario = { id: string; nome: string; email: string; papel: string; ativo: boolean; criadoEm: string };
-const PAPEIS: [string, string][] = [["Qa", "QA"], ["Dev", "Desenvolvimento"], ["Auditor", "Auditor"], ["Dono", "Dono"]];
+const PAPEIS: [string, string][] = [["Qa", "QA"], ["Dev", "Desenvolvimento"], ["TechLead", "Tech lead"], ["Gestor", "Gestor"], ["Auditor", "Auditor"], ["Dono", "Dono"]];
 
 export default function Usuarios() {
   const { dados, recarregar } = useDados<Usuario[]>("usuarios");

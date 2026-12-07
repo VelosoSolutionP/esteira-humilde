@@ -365,6 +365,15 @@ public static class EndpointsPainel
             });
         });
 
+        g.MapGet("/seguranca", async (ServicoSeguranca s, CancellationToken ct) => Results.Ok(await s.Resumo(ct)));
+
+        // Tempo de cada tarefa em dev/hml/prod, voltas e DORA. Quem precisa de ajuda não fica exposto para todo o time.
+        g.MapGet("/entregas", async (string? repositorio, int? dias, IUsuarioAtual u, ServicoEntregas s, CancellationToken ct) =>
+        {
+            Validar.Papel(u, Papel.TechLead, Papel.Gestor, Papel.Auditor);
+            return Results.Ok(await s.Resumo(string.IsNullOrWhiteSpace(repositorio) ? null : repositorio, dias ?? 90, ct));
+        });
+
         g.MapGet("/auditoria", async (IUsuarioAtual u, AppDb db, CancellationToken ct) =>
         {
             Validar.Papel(u, Papel.Auditor);
