@@ -44,6 +44,8 @@ public static class DependencyInjection
         s.AddHttpClient<IAvisos, Avisos>();
         s.AddScoped<ServicoEntregas>();
         s.AddScoped<ServicoSeguranca>();
+        s.AddSingleton(cfg.GetSection("Ia").Get<OpcoesIa>() ?? new OpcoesIa());
+        s.AddScoped<ServicoIa>();
         return s;
     }
 }

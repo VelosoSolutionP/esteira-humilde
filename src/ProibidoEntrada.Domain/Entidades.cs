@@ -311,3 +311,61 @@ public sealed class EventoEntrega : IDoTenant
     public DateTimeOffset RecebidoEm { get; set; }
 }
 
+
+/// <summary>
+/// Chave que a máquina do dev usa para mandar o resumo das sessões de IA (Claude Code, Copilot, Cursor...).
+/// Só abre a rota de receber sessão; não abre tela nenhuma. Guardada só como SHA-256.
+/// </summary>
+public sealed class ChaveIa : IDoTenant
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public string TenantCnpj { get; set; } = "";
+    /// <summary>Login do dev, o mesmo do nome da branch (fix/&lt;dev&gt;/&lt;tarefa&gt;).</summary>
+    public string Dev { get; set; } = "";
+    public string SegredoHash { get; set; } = "";
+    public Guid CriadaPor { get; set; }
+    public DateTimeOffset CriadaEm { get; set; }
+    public DateTimeOffset? UsadaEm { get; set; }
+    public bool Revogada { get; set; }
+}
+
+/// <summary>
+/// Uma sessão de IA, resumida na máquina do dev. Vem só número: tokens, tempo e contagens.
+/// O texto dos prompts e o código nunca saem da máquina.
+/// </summary>
+public sealed class SessaoIa : IDoTenant
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public string TenantCnpj { get; set; } = "";
+    public Guid ChaveId { get; set; }
+    public string Ferramenta { get; set; } = "";
+    public string SessaoId { get; set; } = "";
+    public string Dev { get; set; } = "";
+    public string? Repositorio { get; set; }
+    public string? Branch { get; set; }
+    public string? Tarefa { get; set; }
+    /// <summary>Modelo com mais tokens de saída; os demais ficam em Modelos (separados por vírgula).</summary>
+    public string? Modelo { get; set; }
+    public string Modelos { get; set; } = "";
+    public DateTimeOffset Inicio { get; set; }
+    public DateTimeOffset Fim { get; set; }
+    public double MinutosAtivos { get; set; }
+    public long TokensEntrada { get; set; }
+    public long TokensSaida { get; set; }
+    public long TokensCacheEscrita { get; set; }
+    public long TokensCacheLeitura { get; set; }
+    /// <summary>Custo equivalente de API em dólar, calculado no painel pela tabela de preços. Ferramenta sem token informa direto.</summary>
+    public decimal CustoUsd { get; set; }
+    public int Prompts { get; set; }
+    public int PromptsCurtos { get; set; }
+    public int PromptsSemContexto { get; set; }
+    public int Correcoes { get; set; }
+    public int Interrupcoes { get; set; }
+    public int UsosDeFerramenta { get; set; }
+    public int Subagentes { get; set; }
+    public int Skills { get; set; }
+    public bool UsouPlano { get; set; }
+    public int Compactacoes { get; set; }
+    public int NotaPrompt { get; set; }
+    public DateTimeOffset RecebidaEm { get; set; }
+}

@@ -111,6 +111,7 @@ public sealed class ColetorGit(OpcoesAgente o, IHttpClientFactory fabrica)
                 var arquivado = r.GetProperty("archived").GetBoolean();
                 var (protegida, revisao, force) = arquivado || branch is null ? (null, null, null) : await ProtecaoGithub(http, nome, branch, ct);
                 var auditoria = arquivado ? [] : await AuditoriaGithub(http, nome, ct);
+                var governanca = arquivado ? [] : await GovernancaGithub(http, nome, ct);
                 repos.Add(new InfoRepoRemoto
                 {
                     Nome = nome,
@@ -122,6 +123,7 @@ public sealed class ColetorGit(OpcoesAgente o, IHttpClientFactory fabrica)
                     PermiteForcePush = force,
                     UltimoPush = r.TryGetProperty("pushed_at", out var pu) && pu.ValueKind == JsonValueKind.String ? pu.GetDateTimeOffset() : null,
                     Auditoria = auditoria,
+                    Governanca = governanca,
                 });
             }
         }
@@ -153,6 +155,47 @@ public sealed class ColetorGit(OpcoesAgente o, IHttpClientFactory fabrica)
                 linhas.AddRange((await r.Content.ReadAsStringAsync(ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
         return linhas.Count > MaxLinhasAuditoria ? linhas[^MaxLinhasAuditoria..] : linhas;
+    }
+
+    /// <summary>Pastas onde moram as instruções, skills e regras das ferramentas de IA.</summary>
+    static readonly string[] PastasDeIa = [".claude", ".claude/skills", ".claude/agents", ".claude/commands", ".github", ".github/instructions", ".github/prompts", ".cursor", ".cursor/rules"];
+    static readonly string[] ArquivosDeIa = ["CLAUDE.md", "AGENTS.md", ".mcp.json", ".cursorrules", ".claude/CLAUDE.md", ".claude/settings.json", ".github/copilot-instructions.md"];
+
+    /// <summary>
+    /// O que orienta a IA neste repositório: arquivos de instrução, skills, subagentes, comandos e regras.
+    /// Lê só a listagem das pastas (o conteúdo não sai do GitHub). No máximo uma chamada por pasta que existe.
+    /// </summary>
+    static async Task<List<string>> GovernancaGithub(HttpClient http, string repo, CancellationToken ct)
+    {
+        var achados = new List<string>();
+        async Task<List<(string Nome, string Tipo)>> Listar(string pasta)
+        {
+            using var r = await http.GetAsync($"repos/{repo}/contents/{pasta}", ct);
+            if (!r.IsSuccessStatusCode)
+                return [];
+            var j = await r.Content.ReadFromJsonAsync<JsonElement>(ct);
+            return j.ValueKind != JsonValueKind.Array ? []
+                : j.EnumerateArray().Select(e => (e.GetProperty("path").GetString()!, e.GetProperty("type").GetString()!)).ToList();
+        }
+
+        var existentes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (n, _) in await Listar(""))
+            existentes.Add(n);
+        foreach (var pasta in PastasDeIa)
+        {
+            var pai = pasta.Contains('/') ? pasta[..pasta.LastIndexOf('/')] : "";
+            if (!existentes.Contains(pasta) || (pai != "" && !existentes.Contains(pai)))
+                continue;
+            foreach (var (n, tipo) in await Listar(pasta))
+            {
+                existentes.Add(n);
+                // Dentro de skills/agents/commands/instructions/prompts/rules cada item é uma peça de governança.
+                if (pasta.Count(c => c == '/') == 1)
+                    achados.Add(n);
+            }
+        }
+        achados.AddRange(ArquivosDeIa.Where(existentes.Contains));
+        return achados.Distinct().Order(StringComparer.Ordinal).Take(200).ToList();
     }
 
     /// <summary>

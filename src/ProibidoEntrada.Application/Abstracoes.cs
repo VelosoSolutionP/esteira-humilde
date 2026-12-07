@@ -21,6 +21,8 @@ public interface IAppDb
     DbSet<Descoberta> Descobertas { get; }
     DbSet<Risco> Riscos { get; }
     DbSet<EventoEntrega> EventosEntrega { get; }
+    DbSet<ChaveIa> ChavesIa { get; }
+    DbSet<SessaoIa> SessoesIa { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }
 

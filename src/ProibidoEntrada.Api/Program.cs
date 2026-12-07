@@ -22,6 +22,7 @@ builder.Services.AddExceptionHandler<TratadorDeErros>();
 var jwt = builder.Configuration.GetSection("Jwt").Get<OpcoesJwt>() ?? new OpcoesJwt();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, EsquemaAgente>(EsquemaAgente.Nome, null)
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, EsquemaChaveIa>(EsquemaChaveIa.Nome, null)
     .AddJwtBearer(o =>
 {
     o.MapInboundClaims = false;
@@ -47,7 +48,12 @@ builder.Services.AddAuthorizationBuilder()
         .AddAuthenticationSchemes(EsquemaAgente.Nome)
         .RequireAuthenticatedUser()
         .RequireClaim(Claims.Tenant)
-        .RequireClaim("tipo", "agente"));
+        .RequireClaim("tipo", "agente"))
+    .AddPolicy(EsquemaChaveIa.Politica, p => p
+        .AddAuthenticationSchemes(EsquemaChaveIa.Nome)
+        .RequireAuthenticatedUser()
+        .RequireClaim(Claims.Tenant)
+        .RequireClaim("tipo", "chave-ia"));
 
 builder.Services.AddRateLimiter(o =>
 {

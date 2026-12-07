@@ -33,6 +33,8 @@ public sealed class AppDb(DbContextOptions<AppDb> options, IUsuarioAtual usuario
     public DbSet<Descoberta> Descobertas => Set<Descoberta>();
     public DbSet<Risco> Riscos => Set<Risco>();
     public DbSet<EventoEntrega> EventosEntrega => Set<EventoEntrega>();
+    public DbSet<ChaveIa> ChavesIa => Set<ChaveIa>();
+    public DbSet<SessaoIa> SessoesIa => Set<SessaoIa>();
 
     /// <summary>Lido a cada consulta pelo filtro global: cada empresa só enxerga o que é dela.</summary>
     public string? TenantAtual => usuario.Cnpj;
@@ -136,6 +138,28 @@ public sealed class AppDb(DbContextOptions<AppDb> options, IUsuarioAtual usuario
             e.Property(x => x.Severidade).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Ativo).HasMaxLength(300);
             e.Property(x => x.ImpressaoDigital).HasMaxLength(64);
+        });
+        b.Entity<ChaveIa>(e =>
+        {
+            e.HasIndex(x => new { x.TenantCnpj, x.Dev });
+            e.Property(x => x.Dev).HasMaxLength(80);
+            e.Property(x => x.SegredoHash).HasMaxLength(64);
+        });
+        b.Entity<SessaoIa>(e =>
+        {
+            e.HasOne<ChaveIa>().WithMany().HasForeignKey(x => x.ChaveId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantCnpj, x.ChaveId, x.Ferramenta, x.SessaoId }).IsUnique();
+            e.HasIndex(x => new { x.TenantCnpj, x.Fim });
+            e.HasIndex(x => new { x.TenantCnpj, x.Repositorio, x.Tarefa });
+            e.Property(x => x.Ferramenta).HasMaxLength(20);
+            e.Property(x => x.SessaoId).HasMaxLength(100);
+            e.Property(x => x.Dev).HasMaxLength(80);
+            e.Property(x => x.Repositorio).HasMaxLength(200);
+            e.Property(x => x.Branch).HasMaxLength(200);
+            e.Property(x => x.Tarefa).HasMaxLength(80);
+            e.Property(x => x.Modelo).HasMaxLength(100);
+            e.Property(x => x.Modelos).HasMaxLength(1000);
+            e.Property(x => x.CustoUsd).HasPrecision(12, 4);
         });
         b.Entity<EventoEntrega>(e =>
         {
@@ -309,13 +333,13 @@ public sealed class AppDb(DbContextOptions<AppDb> options, IUsuarioAtual usuario
 
     sealed record Mudanca(string Tenant, string Acao, string Entidade, string EntidadeId, string Dados);
 
-    static readonly HashSet<string> CamposMascarados = [nameof(Usuario.SenhaHash), nameof(Agente.SegredoHash), nameof(Matricula.TokenHash)];
+    static readonly HashSet<string> CamposMascarados = [nameof(Usuario.SenhaHash), nameof(Agente.SegredoHash), nameof(Matricula.TokenHash), nameof(ChaveIa.SegredoHash)];
 
     /// <summary>
     /// Risco é derivado: sai do inventário pelas regras do catálogo. O inventário entra na auditoria pelo hash,
     /// e com ele dá para refazer o diagnóstico. Auditar cada risco só encheria a tabela.
     /// </summary>
-    static readonly HashSet<Type> NaoAuditados = [typeof(Risco), typeof(EventoEntrega)];
+    static readonly HashSet<Type> NaoAuditados = [typeof(Risco), typeof(EventoEntrega), typeof(SessaoIa)];
 
     List<Mudanca> ColetarMudancas()
     {
