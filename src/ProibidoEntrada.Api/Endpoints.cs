@@ -365,6 +365,8 @@ public static class EndpointsPainel
             });
         });
 
+        g.MapGet("/seguranca", async (ServicoSeguranca s, CancellationToken ct) => Results.Ok(await s.Resumo(ct)));
+
         // Tempo de cada tarefa em dev/hml/prod, voltas e DORA. Quem precisa de ajuda não fica exposto para todo o time.
         g.MapGet("/entregas", async (string? repositorio, int? dias, IUsuarioAtual u, ServicoEntregas s, CancellationToken ct) =>
         {

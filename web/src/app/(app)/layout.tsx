@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
-import { FolderGit2, Gauge, KeyRound, LogOut, Rocket, ScrollText, Server, Users } from "lucide-react";
+import { FolderGit2, Gauge, KeyRound, LogOut, Rocket, ScrollText, Server, Shield, Users } from "lucide-react";
 import { cx, useDados } from "@/components/ui";
 import { Marca } from "@/components/marca";
 
@@ -14,6 +14,7 @@ export const useEu = () => useContext(EuContexto);
 
 const MENU = [
   { href: "/", rotulo: "Painel", icone: Gauge },
+  { href: "/seguranca", rotulo: "Segurança", icone: Shield },
   { href: "/agentes", rotulo: "Agentes e diagnóstico", icone: Server },
   { href: "/projetos", rotulo: "Repositórios e portão", icone: FolderGit2 },
   { href: "/entregas", rotulo: "Entregas", icone: Rocket, papeis: ["Dono", "TechLead", "Gestor", "Auditor"] },

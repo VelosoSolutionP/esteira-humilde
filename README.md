@@ -183,7 +183,7 @@ O agente descobre na hora, depois a cada 6 horas ou quando alguém clica **Desco
 
 Antes de abrir PR, rode os testes .NET e, se mexeu na web, `npm run typecheck` dentro de `web/`.
 
-`dotnet run --project tests/ProibidoEntrada.Tests`: 54 testes (entregas, voltas e DORA, esteira contra repositórios git de verdade, diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
+`dotnet run --project tests/ProibidoEntrada.Tests`: 55 testes (segurança consolidada, entregas, voltas e DORA, esteira contra repositórios git de verdade, diagnóstico, catálogo, nota, Dockerfile/compose/pipeline,
 leitura de /proc e do docker inspect sem vazar segredo, convite de uso único, credencial do agente, políticas de branch do Azure DevOps, novos/resolvidos,
 auditoria, e as regras de QA e portão da primeira versão).
 
@@ -216,6 +216,15 @@ barra, diz no PR o que é, quais commits e o comando para corrigir:
 | `hotfix/*` → `hml`/`main` | criada a partir do destino e sem levar trabalho de ambiente de baixo ainda não promovido (senão: **pulando ambiente**) |
 | `main → hml`, `hml → dev` | retorno de hotfix, livre |
 | branch de tarefa → qualquer ambiente | nome `<tipo>/<dev>/<tarefa>` (ex.: `fix/fabiano.veloso/9999`); PR direto para `hml`/`main` só como `hotfix/...` |
+
+### Segurança num lugar só
+
+A página **Segurança** do painel junta o que hoje está espalhado: pior nota e riscos abertos de todos os servidores
+(última descoberta de cada agente), **o que fazer primeiro** (os 15 riscos mais graves, com como corrigir e por que
+importa, do catálogo), as quatro categorias (invasão, queda, vazamento, perda de dados), o código (segredos, arquivos
+sensíveis, dado pessoal em log, dependências vulneráveis e repositórios sem verificação), as exceções aprovadas
+(ativas, vencendo em 7 dias, vencidas), quem passou por cima da esteira nos últimos 90 dias e, para Dono e Auditor, a
+integridade da cadeia de hash da auditoria do painel.
 
 ### Entregas: tempo de cada tarefa e quem precisa de ajuda
 
