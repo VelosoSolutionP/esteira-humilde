@@ -5,6 +5,8 @@ COPY src/ src/
 RUN dotnet publish src/ProibidoEntrada.Api -c Release -o /app --nologo
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+# correção da Esteira QA: pacotes do sistema com versão corrigida
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 # git: a verificação lista só os arquivos versionados (respeita o .gitignore).
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
