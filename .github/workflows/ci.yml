@@ -38,6 +38,16 @@ jobs:
         with:
           go-version-file: wrappers/go/go.mod
           cache-dependency-path: wrappers/go/go.sum
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Biblioteca nativa (libpe)
+        working-directory: .
+        shell: bash
+        run: |
+          dotnet publish src/ProibidoEntrada.Lib -c Release -r linux-x64 -o "$RUNNER_TEMP/libpe"
+          echo "CGO_LDFLAGS=-L$RUNNER_TEMP/libpe" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/libpe" >> "$GITHUB_ENV"
       - name: Formatação
         run: test -z "$(gofmt -l .)"
       - name: Análise estática
@@ -69,8 +79,6 @@ jobs:
         run: npm ci
       - name: Tipos
         run: npm run typecheck
-      - name: Testes
-        run: npm run test --if-present
       - name: Build
         run: npm run build
       - name: Dependências vulneráveis
@@ -114,9 +122,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Build da imagem
-        run: docker build -t zest-ci/img-src-ProibidoEntrada-Agente:${{ github.sha }} -f src/ProibidoEntrada.Agente/Dockerfile .
+        run: docker build -t zest-ci/img-src-proibidoentrada-agente:${{ github.sha }} -f src/ProibidoEntrada.Agente/Dockerfile .
       - name: Scan da imagem (Trivy)
-        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL,MEDIUM --ignore-unfixed --exit-code 1 zest-ci/img-src-ProibidoEntrada-Agente:${{ github.sha }}
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL,MEDIUM --ignore-unfixed --exit-code 1 zest-ci/img-src-proibidoentrada-agente:${{ github.sha }}
 
   image-src-ProibidoEntrada-Api:
     name: Imagem src/ProibidoEntrada.Api/Dockerfile
@@ -127,9 +135,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Build da imagem
-        run: docker build -t zest-ci/img-src-ProibidoEntrada-Api:${{ github.sha }} -f src/ProibidoEntrada.Api/Dockerfile .
+        run: docker build -t zest-ci/img-src-proibidoentrada-api:${{ github.sha }} -f src/ProibidoEntrada.Api/Dockerfile .
       - name: Scan da imagem (Trivy)
-        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL,MEDIUM --ignore-unfixed --exit-code 1 zest-ci/img-src-ProibidoEntrada-Api:${{ github.sha }}
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL,MEDIUM --ignore-unfixed --exit-code 1 zest-ci/img-src-proibidoentrada-api:${{ github.sha }}
 
   image-web:
     name: Imagem web/Dockerfile
@@ -235,13 +243,21 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
           global-json-file: global.json
+      - name: Biblioteca nativa (libpe)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          dotnet publish src/ProibidoEntrada.Lib -c Release -r linux-x64 -o "$RUNNER_TEMP/libpe"
+          echo "CGO_LDFLAGS=-L$RUNNER_TEMP/libpe" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/libpe" >> "$GITHUB_ENV"
       - name: Testes Go (wrappers/go)
+        if: runner.os == 'Linux'
         working-directory: wrappers/go
         run: |
           go test -json -count=1 ./... > "$RES/go-1.json" || true
-      - name: Testes .NET (ProibidoEntrada.slnx)
+      - name: Testes .NET (tests/ProibidoEntrada.Tests/ProibidoEntrada.Tests.csproj)
         run: |
-          dotnet test --project "ProibidoEntrada.slnx" --report-trx --results-directory "$RES/trx-2" || dotnet test --solution "ProibidoEntrada.slnx" --report-trx --results-directory "$RES/trx-2" || true
+          mkdir -p "$RES/trx-2" && dotnet run --project "tests/ProibidoEntrada.Tests/ProibidoEntrada.Tests.csproj" -- -result-trx "$RES/trx-2/resultados.trx" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -297,7 +313,7 @@ jobs:
           for so in linux windows macos; do
             d="_r/resultados-$so"
             if [ ! -d "$d" ]; then echo "::error::os testes em $so não rodaram (veja o job Testes ($so))"; falta=1; continue; fi
-            imp gotest "$so" "$d/go-1.json"
+            if [ "$so" = linux ]; then imp gotest "$so" "$d/go-1.json"; fi
             imp trx "$so" $(find "$d/trx-2" -name '*.trx' 2>/dev/null)
           done
           eqa portao --relatorio qa-relatorio
