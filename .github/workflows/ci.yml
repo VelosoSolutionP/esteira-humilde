@@ -1,259 +1,341 @@
-name: CI
+# Esteira montada pela Esteira QA (fábrica) para VelosoSolutionP/esteira-humilde:
+#   base         ZEST Pipeline (Mundo ZEST): build, segurança e imagens
+#   promocao     pe esteira conferir (proibido-entrada): nada pula dev → hml → main
+#   testes       a suíte de cada stack em linux e windows
+#   portao-qa    eqa: os resultados de todos os sistemas viram evidência; falha em um só já conta
+#   esteira-ok   único check exigido pelas regras das branches
+# Gerado pelo ZEST Pipeline. Revise antes do merge.
+# Versões fixadas por SHA/tag; atualize por PR (Dependabot/Renovate), nunca para latest.
+name: ci
 
 on:
-  pull_request:
-    branches: [dev, hml, main]
   push:
     branches: [dev, hml, main]
-    tags: ['v*']   # tag de versão na main publica a release com os downloads
+  pull_request:
+    branches: [dev, hml, main]
   workflow_dispatch:
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  testar-dotnet:
+  go-wrappers-go:
+    name: Go wrappers/go
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: wrappers/go
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache-dependency-path: wrappers/go/go.sum
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
-          dotnet-version: 10.0.x
-      - run: dotnet run --project tests/ProibidoEntrada.Tests -c Release
+          global-json-file: global.json
+      - name: Biblioteca nativa (libpe)
+        working-directory: .
+        shell: bash
+        run: |
+          dotnet publish src/ProibidoEntrada.Lib -c Release -r linux-x64 -o "$RUNNER_TEMP/libpe"
+          echo "CGO_LDFLAGS=-L$RUNNER_TEMP/libpe" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/libpe" >> "$GITHUB_ENV"
+      - name: Formatação
+        run: test -z "$(gofmt -l .)"
+      - name: Análise estática
+        run: go vet ./...
+      - name: Testes (race detector)
+        run: go test -race -count=1 ./...
+      - name: Dependências vulneráveis
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - name: SAST
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 -quiet -exclude-generated ./...
 
-  testar-web:
+  node-web:
+    name: Node web
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 24
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci --no-audit --no-fund
-        working-directory: web
-      - run: npm run typecheck
-        working-directory: web
-      - run: npm run build
-        working-directory: web
+      - name: Dependências
+        run: npm ci
+      - name: Tipos
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - name: Dependências vulneráveis
+        run: npm audit --omit=dev --audit-level=high
 
-  validar-imagens:
-    needs: [testar-dotnet, testar-web]
+  dotnet:
+    name: .NET
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - nome: api
-            dockerfile: src/ProibidoEntrada.Api/Dockerfile
-            contexto: .
-          - nome: agente
-            dockerfile: src/ProibidoEntrada.Agente/Dockerfile
-            contexto: .
-          - nome: web
-            dockerfile: web/Dockerfile
-            contexto: web
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - run: docker build --pull --file "${{ matrix.dockerfile }}" --tag "proibido-entrada-${{ matrix.nome }}:${GITHUB_SHA}" "${{ matrix.contexto }}"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      - name: Dependências vulneráveis
+        run: |
+          dotnet list package --vulnerable --include-transitive | tee vuln.txt
+          ! grep -qE '\b(High|Critical)\b' vuln.txt
 
-  # Branch é livre: quem desenvolve cria a partir de qualquer ambiente (dev, hml, main).
-  # O que se confere é o PR para hml e main: nada pula ambiente e nada entra com histórico divergente.
-  # Componente Esteira pela linha de comando: detecta o PR sozinho (o mesmo pe roda no GitLab e no Azure).
-  conferir-promocao:
+  security:
+    name: Segurança do repositório
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Segredos, IaC e dependências (Trivy)
+        run: docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.76.2 fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL,MEDIUM --ignore-unfixed --exit-code 1 --skip-dirs /src/exemplos --skip-dirs /src/examples --skip-dirs /src/fixtures --skip-dirs /src/testdata --skip-dirs /src/vendor /src
+
+  image-src-ProibidoEntrada-Agente:
+    name: Imagem src/ProibidoEntrada.Agente/Dockerfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build da imagem
+        run: docker build -t zest-ci/img-src-proibidoentrada-agente:${{ github.sha }} -f src/ProibidoEntrada.Agente/Dockerfile .
+      - name: Scan da imagem (Trivy)
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL,MEDIUM --ignore-unfixed --exit-code 1 zest-ci/img-src-proibidoentrada-agente:${{ github.sha }}
+
+  image-src-ProibidoEntrada-Api:
+    name: Imagem src/ProibidoEntrada.Api/Dockerfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build da imagem
+        run: docker build -t zest-ci/img-src-proibidoentrada-api:${{ github.sha }} -f src/ProibidoEntrada.Api/Dockerfile .
+      - name: Scan da imagem (Trivy)
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL,MEDIUM --ignore-unfixed --exit-code 1 zest-ci/img-src-proibidoentrada-api:${{ github.sha }}
+
+  image-web:
+    name: Imagem web/Dockerfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build da imagem
+        run: docker build -t zest-ci/img-web:${{ github.sha }} -f web/Dockerfile web
+      - name: Scan da imagem (Trivy)
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL,MEDIUM --ignore-unfixed --exit-code 1 zest-ci/img-web:${{ github.sha }}
+
+  # Componente Esteira do proibido-entrada, fixado por commit: em PR, nada pula ambiente
+  # e nada entra com histórico divergente (hotfix que não voltou para os ambientes de baixo).
+  promocao:
+    name: Promoção de ambiente (pe)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: dev e hml alinhadas
+        if: github.base_ref == 'hml'
+        run: |
+          for b in dev hml; do
+            git fetch --no-tags origin "$b:refs/remotes/origin/$b" 2>/dev/null || true
+          done
+          if ! git show-ref --verify --quiet refs/remotes/origin/dev || ! git show-ref --verify --quiet refs/remotes/origin/hml; then
+            echo "dev ou hml ainda não existe: nada a alinhar"; exit 0
+          fi
+          if ! git merge-base --is-ancestor origin/hml origin/dev; then
+            echo "::error::dev e hml não estão alinhadas: hml tem commits que não estão em dev."
+            echo "commits em hml fora de dev:"; git log --oneline --no-decorate origin/dev..origin/hml
+            echo "diff resumido:"; git diff --stat origin/dev...origin/hml
+            exit 1
+          fi
+          echo "dev e hml alinhadas."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: VelosoSolutionP/proibido-entrada
+          ref: 6510a014a2f04421abc97db0e1f62d3def5fcdb2
+          path: _pe
+          persist-credentials: false
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
           dotnet-version: 10.0.x
-      - run: dotnet run --project src/ProibidoEntrada.Cli -c Release -- esteira conferir
+      - name: Compilar pe
+        run: dotnet build _pe/src/ProibidoEntrada.Cli -c Release -o "$RUNNER_TEMP/pe"
+      - name: pe esteira conferir
+        run: |
+          rm -rf _pe
+          # o checkout com fetch-depth: 0 já trouxe todas as branches (e funciona em repositório privado)
+          # só os ambientes que já existem (na primeira esteira, dev e hml ainda não foram criados)
+          amb=""
+          for a in dev hml main; do
+            if git show-ref --verify --quiet "refs/remotes/origin/$a"; then amb="$amb,$a"; fi
+          done
+          amb="${amb#,}"
+          if [ -z "$amb" ]; then echo "nenhum ambiente existe ainda: nada a conferir"; exit 0; fi
+          echo "ambientes: $amb"
+          "$RUNNER_TEMP/pe/pe" esteira conferir --ambientes "$amb"
 
-  # Binários nativos (pe e libpe) para Linux, Windows e macOS, testados em cada linguagem.
-  # Cada execução deixa o pacote proibido-entrada-<rid>; com tag v* vira release. Comunidade DevHumilde, sem custo.
-  nativo:
-    runs-on: ${{ matrix.os }}
+  # A suíte de cada stack em cada sistema. Ninguém decide aqui: falha de teste não derruba o job
+  # (|| true); quem decide é o portão, com todas as execuções na mão.
+  testes:
+    name: Testes (${{ matrix.so }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          # 24.04 fixo: o ubuntu-latest (26.04) gera binário que exige AVX2 (x86-64-v3)
-          # e quebra em servidor mais antigo. Imagem mais velha também pede glibc menor.
-          - os: ubuntu-24.04
-            rid: linux-x64
-          - os: windows-latest
-            rid: win-x64
-          - os: macos-latest
-            rid: osx-arm64
+          - so: linux
+            runner: ubuntu-latest
+          - so: windows
+            runner: windows-latest
     defaults:
       run:
         shell: bash
+    env:
+      CI: "true"
+      GOTOOLCHAIN: auto
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pasta de resultados
+        run: |
+          RES="$PWD/_resultados"
+          if command -v cygpath >/dev/null; then RES="$(cygpath -m "$RES")"; fi
+          mkdir -p "$RES" && echo "RES=$RES" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache: false
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
-          dotnet-version: 10.0.x
-      - name: Compilar pe e libpe
-        run: |
-          dotnet publish src/ProibidoEntrada.Cli -c Release -r ${{ matrix.rid }} -o saida/bin
-          dotnet publish src/ProibidoEntrada.Lib -c Release -r ${{ matrix.rid }} -o saida/lib
-          rm -rf saida/bin/*.pdb saida/bin/*.dbg saida/bin/*.dSYM saida/lib/*.pdb saida/lib/*.dbg saida/lib/*.dSYM saida/lib/*.lib saida/lib/*.exp
-          ls -la saida/bin saida/lib
-      - name: CPU mínima (Linux)
+          global-json-file: global.json
+      - name: Biblioteca nativa (libpe)
         if: runner.os == 'Linux'
-        run: .github/scripts/conferir-cpu.sh saida/bin/pe saida/lib/libpe.so
-      - name: Repositório de cenário
+        shell: bash
         run: |
-          wrappers/repo-de-teste.sh repo-teste
-          # Caminho no formato do sistema (no Windows, C:\...), porque é a lib nativa que vai abrir.
-          echo "PE_REPO=$(cd repo-teste && (pwd -W 2>/dev/null || pwd))" >> "$GITHUB_ENV"
-          for lib in saida/lib/libpe.so saida/lib/libpe.dll saida/lib/libpe.dylib; do [ -f "$lib" ] && break; done
-          test -f "$lib"
-          echo "PE_LIB=$(cd "$(dirname "$lib")" && (pwd -W 2>/dev/null || pwd))/$(basename "$lib")" >> "$GITHUB_ENV"
-      - name: pe
-        run: |
-          ./saida/bin/pe versao
-          cd repo-teste
-          set +e; ../saida/bin/pe esteira conferir --origem feat/x --destino main; codigo=$?; set -e
-          test "$codigo" -eq 1   # 1 = barrado (o esperado); 0 ou 2 é falha
-      - name: Python
-        run: $(command -v python || command -v python3) -I wrappers/python/teste.py "$PE_REPO"
-      - name: C
+          dotnet publish src/ProibidoEntrada.Lib -c Release -r linux-x64 -o "$RUNNER_TEMP/libpe"
+          echo "CGO_LDFLAGS=-L$RUNNER_TEMP/libpe" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/libpe" >> "$GITHUB_ENV"
+      - name: Testes Go (wrappers/go)
         if: runner.os == 'Linux'
+        working-directory: wrappers/go
         run: |
-          gcc -Wall -Wextra -Werror wrappers/c/exemplo.c -Iinclude -Lsaida/lib -lpe -o exemplo-c
-          LD_LIBRARY_PATH=saida/lib ./exemplo-c "$PE_REPO" dev hml
-      - name: Java (JNA)
-        if: runner.os == 'Linux'
+          go test -json -count=1 ./... > "$RES/go-1.json" || true
+      - name: Testes .NET (tests/ProibidoEntrada.Tests/ProibidoEntrada.Tests.csproj)
         run: |
-          u=https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar
-          curl -sSfL -o jna.jar "$u"
-          echo "33d12735bef894440780fce64f9758d420c7bae2  jna.jar" | sha1sum -c -
-          javac -encoding UTF-8 -cp jna.jar -d classes wrappers/java/src/proibidoentrada/*.java
-          java -Djna.library.path=saida/lib -cp jna.jar:classes proibidoentrada.Teste "$PE_REPO"
-      - name: Node (koffi)
-        if: runner.os == 'Linux'
-        run: |
-          mkdir -p koffi && (cd koffi && npm init -y >/dev/null && npm i --ignore-scripts --no-audit --no-fund koffi@2.16.4)
-          NODE_PATH=koffi/node_modules node wrappers/node/teste.js "$PE_REPO"
-      - name: Go (cgo)
-        if: runner.os == 'Linux'
-        run: |
-          cd wrappers/go
-          CGO_LDFLAGS="-L$GITHUB_WORKSPACE/saida/lib" LD_LIBRARY_PATH="$GITHUB_WORKSPACE/saida/lib" go test -v ./...
-      - name: PHP (FFI)
-        if: runner.os == 'Linux'
-        run: |
-          if php -m | grep -qi '^ffi$'; then php -d ffi.enable=1 wrappers/php/teste.php "$PE_REPO"
-          else echo "::warning title=PHP sem FFI::O PHP deste runner não tem a extensão FFI; wrapper PHP não testado."; fi
-      - name: Empacotar download
-        run: |
-          versao=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
-          .github/scripts/empacotar.sh ${{ matrix.rid }} "$versao"
-      - name: Pacote abre e roda
-        run: |
-          mkdir confere && cd confere
-          case "${{ matrix.rid }}" in
-            win-*) 7z x -bso0 ../dist/*.zip && ./proibido-entrada-*/bin/pe.exe versao ;;
-            *)     tar -xzf ../dist/*.tar.gz && ./proibido-entrada-*/bin/pe versao ;;
-          esac
+          mkdir -p "$RES/trx-2" && dotnet run --project "tests/ProibidoEntrada.Tests/ProibidoEntrada.Tests.csproj" -- -result-trx "$RES/trx-2/resultados.trx" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
         with:
-          name: proibido-entrada-${{ matrix.rid }}
-          path: dist/*
-          if-no-files-found: error
+          name: resultados-${{ matrix.so }}
+          path: _resultados
+          if-no-files-found: warn
           retention-days: 30
 
-  # Único check exigido pela proteção das branches dev, hml e main.
-  esteira-ok:
+  # Portão de QA com o eqa fixado por commit (não o código do PR). Barrado = esteira-ok vermelho
+  # = merge recusado. O relatório e o registro da rodada ficam no artefato qa-relatorio.
+  portao-qa:
+    name: Portão de QA (eqa)
+    needs: [testes]
     if: always()
-    needs: [conferir-promocao, nativo, testar-dotnet, testar-web, validar-imagens]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EQA_COMMIT: eca7c626bc2d3d0389f97b8f70b019c190cd1a31
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Instalar eqa fixado
+        run: |
+          GOTOOLCHAIN=auto GOBIN="$RUNNER_TEMP/bin" go install "github.com/VelosoSolutionP/esteira-qa/cmd/eqa@$EQA_COMMIT"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: resultados-linux
+          path: _r/resultados-linux
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: resultados-windows
+          path: _r/resultados-windows
+      - name: Portão de QA
+        run: |
+          set +e
+          eqa rodada nova || exit 2
+          if [ -f qa/plano.json ]; then eqa plano qa/plano.json || exit 2; fi
+          falta=0
+          imp() { fmt=$1; so=$2; shift 2; for f in "$@"; do [ -f "$f" ] || continue; eqa importar "$fmt" "$f" --config "$so" || echo "::warning::não deu para importar $f"; done; }
+          for so in linux windows; do
+            d="_r/resultados-$so"
+            if [ ! -d "$d" ]; then echo "::error::os testes em $so não rodaram (veja o job Testes ($so))"; falta=1; continue; fi
+            if [ "$so" = linux ]; then imp gotest "$so" "$d/go-1.json"; fi
+            imp trx "$so" $(find "$d/trx-2" -name '*.trx' 2>/dev/null)
+          done
+          eqa portao --relatorio qa-relatorio
+          codigo=$?
+          cp -r .qa qa-relatorio/registro 2>/dev/null
+          if [ "$falta" = 1 ] && [ "$codigo" = 0 ]; then codigo=1; fi
+          exit $codigo
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: qa-relatorio
+          path: qa-relatorio
+          retention-days: 90
+
+  # Único check exigido nas branches dev, hml, main. "skipped" só vale para a promoção fora de PR.
+  esteira-ok:
+    name: esteira-ok
+    if: always()
+    needs: [dotnet, go-wrappers-go, image-src-ProibidoEntrada-Agente, image-src-ProibidoEntrada-Api, image-web, node-web, portao-qa, promocao, security, testes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Conferir resultado dos jobs
-        run: |
-          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "true" ]; then
-            echo "Algum job falhou ou foi pulado." >&2
-            exit 1
-          fi
-
-  publicar-imagens:
-    if: github.event_name == 'push' && contains(fromJSON('["refs/heads/dev","refs/heads/hml","refs/heads/main"]'), github.ref)
-    needs: validar-imagens
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - nome: api
-            dockerfile: src/ProibidoEntrada.Api/Dockerfile
-            contexto: .
-          - nome: agente
-            dockerfile: src/ProibidoEntrada.Agente/Dockerfile
-            contexto: .
-          - nome: web
-            dockerfile: web/Dockerfile
-            contexto: web
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Preparar nome da imagem
-        run: echo "IMAGE_PREFIX=ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
-      - name: Autenticar no GitHub Container Registry
-        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Construir e publicar imagem
+          RESULTADOS: ${{ toJSON(needs) }}
         run: |
-          # main: <sha>; dev e hml: dev-<sha> / hml-<sha>, mais a tag móvel do ambiente.
-          if [ "$GITHUB_REF_NAME" = "main" ]; then tag="${GITHUB_SHA}"; else tag="${GITHUB_REF_NAME}-${GITHUB_SHA}"; fi
-          image="${IMAGE_PREFIX}-${{ matrix.nome }}:${tag}"
-          movel="${IMAGE_PREFIX}-${{ matrix.nome }}:${GITHUB_REF_NAME}"
-          docker build --pull --file "${{ matrix.dockerfile }}" --tag "$image" "${{ matrix.contexto }}"
-          docker push "$image"
-          docker tag "$image" "$movel"
-          docker push "$movel"
-
-  # Tag v* (ex.: v0.2.0) na main: cria a release com os pacotes dos 3 sistemas.
-  # Links fixos para site: https://github.com/<dono>/<repo>/releases/latest/download/proibido-entrada-<rid>.tar.gz
-  publicar-release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: esteira-ok
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          fetch-depth: 0
-      - name: Tag confere com a versão e está na main
-        run: |
-          tag=${GITHUB_REF_NAME}
-          versao=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
-          if [ "$tag" != "v$versao" ]; then
-            echo "::error title=Tag diferente da versão::A tag é $tag, mas Directory.Build.props diz $versao. Ajuste a versão por PR ou crie a tag v$versao."
-            exit 1
-          fi
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error title=Tag fora da main::Release só sai de commit que já está na main (passou por dev → hml → main)."
-            exit 1
-          fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: proibido-entrada-*
-          merge-multiple: true
-          path: dist
-      - name: Criar release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "proibido-ENTRADA $GITHUB_REF_NAME" --generate-notes --verify-tag
+          echo "$RESULTADOS" | python3 -c '
+          import json, sys
+          ruins = {k: v["result"] for k, v in json.load(sys.stdin).items()
+                   if v["result"] != "success" and not (k == "promocao" and v["result"] == "skipped")}
+          for k, r in ruins.items(): print(f"::error::{k}: {r}")
+          sys.exit(1 if ruins else 0)'

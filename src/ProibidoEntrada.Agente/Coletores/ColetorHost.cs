@@ -71,7 +71,7 @@ public sealed class ColetorHost(OpcoesAgente o)
     /// <summary>Formato do /proc/net/tcp: endereço local em hexadecimal; estado 0A = LISTEN.</summary>
     public static IEnumerable<PortaAberta> LerTabelaTcp(string texto, bool v6)
     {
-        foreach (var linha in texto.Split('\n').Skip(1))
+        foreach (var linha in texto.ReplaceLineEndings("\n").Split('\n').Skip(1))
         {
             var c = linha.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (c.Length < 4 || c[3] != "0A")
