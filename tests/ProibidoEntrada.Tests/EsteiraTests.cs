@@ -12,7 +12,15 @@ public sealed class EsteiraTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(pasta, true); } catch (IOException) { }
+        try
+        {
+            // Os objetos do git ficam somente-leitura; no Windows é preciso limpá-los antes de apagar.
+            foreach (var f in Directory.EnumerateFiles(pasta, "*", SearchOption.AllDirectories))
+                File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(pasta, true);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     string Git(params string[] a)

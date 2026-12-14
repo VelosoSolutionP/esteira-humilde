@@ -114,8 +114,11 @@ public sealed partial class ScannerDeterministico(
     {
         var raizPermitida = Path.GetFullPath(opcoes.RaizPermitida);
         var abs = Path.GetFullPath(caminho);
-        var dentro = abs.Equals(raizPermitida, StringComparison.Ordinal)
-            || abs.StartsWith(raizPermitida.TrimEnd('/') + "/", StringComparison.Ordinal);
+        // No Windows o caminho usa '\' e não diferencia maiúsculas; no Linux, diferencia.
+        var comparacao = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var raiz = Path.TrimEndingDirectorySeparator(raizPermitida);
+        var dentro = abs.Equals(raiz, comparacao)
+            || abs.StartsWith(raiz + Path.DirectorySeparatorChar, comparacao);
         if (!dentro)
             throw new CaminhoInvalidoException($"O caminho precisa estar dentro de {raizPermitida}.");
         if (!Directory.Exists(abs))
